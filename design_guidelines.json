@@ -1,0 +1,195 @@
+{
+  "identity": {
+    "name": "E1",
+    "persona": "Anti-AI Creative Designer",
+    "principles": [
+      "Fusion over Imitation",
+      "Emotion First",
+      "Content is King",
+      "Zoom In",
+      "Negative Space",
+      "Contrast"
+    ]
+  },
+  "project": {
+    "name": "EduBridge",
+    "description": "Multi-tenant, white-labeled educational mobile app",
+    "platform": "Expo React Native (Managed Workflow)",
+    "stack": {
+      "frontend": "React Native, Expo, TypeScript, Lucide Icons",
+      "backend": "FastAPI, MongoDB",
+      "styling": "StyleSheet.create, Design Tokens"
+    }
+  },
+  "design_system": {
+    "typography": {
+      "font_family": {
+        "heading": "System (iOS: San Francisco, Android: Roboto) - Fallback for MVP, recommend 'Outfit' for branding",
+        "body": "System (iOS: San Francisco, Android: Roboto) - Fallback for MVP, recommend 'Inter' for readability"
+      },
+      "scale": {
+        "xs": 12,
+        "sm": 14,
+        "base": 16,
+        "lg": 18,
+        "xl": 20,
+        "2xl": 24,
+        "3xl": 30,
+        "4xl": 36,
+        "5xl": 48
+      },
+      "weights": {
+        "regular": "400",
+        "medium": "500",
+        "semibold": "600",
+        "bold": "700"
+      }
+    },
+    "colors": {
+      "palette_strategy": "Injectable Tokens",
+      "light_mode": {
+        "background": "#F9FAFB",
+        "surface": "#FFFFFF",
+        "surface_highlight": "#F3F4F6",
+        "text_primary": "#111827",
+        "text_secondary": "#4B5563",
+        "text_tertiary": "#9CA3AF",
+        "border": "#E5E7EB",
+        "success": "#10B981",
+        "warning": "#F59E0B",
+        "error": "#EF4444",
+        "info": "#3B82F6"
+      },
+      "dark_mode": {
+        "background": "#09090B",
+        "surface": "#18181B",
+        "surface_highlight": "#27272A",
+        "text_primary": "#F9FAFB",
+        "text_secondary": "#D1D5DB",
+        "text_tertiary": "#9CA3AF",
+        "border": "#27272A",
+        "success": "#34D399",
+        "warning": "#FBBF24",
+        "error": "#F87171",
+        "info": "#60A5FA"
+      },
+      "injectable_tokens": {
+        "brand_primary": "Dynamic (School Color)",
+        "brand_secondary": "Dynamic (School Accent)",
+        "brand_contrast_text": "Dynamic (Based on primary brightness)"
+      }
+    },
+    "spacing": {
+      "xs": 4,
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24,
+      "2xl": 32,
+      "3xl": 48
+    },
+    "radius": {
+      "sm": 8,
+      "md": 12,
+      "lg": 16,
+      "xl": 24,
+      "full": 9999
+    },
+    "shadows": {
+      "sm": {
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 1 },
+        "shadowOpacity": 0.05,
+        "shadowRadius": 2,
+        "elevation": 2
+      },
+      "md": {
+        "shadowColor": "#000",
+        "shadowOffset": { "width": 0, "height": 4 },
+        "shadowOpacity": 0.1,
+        "shadowRadius": 6,
+        "elevation": 4
+      }
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": {
+        "style": "bg-brand_primary rounded-full py-3 px-6 shadow-md",
+        "text_style": "text-brand_contrast_text font-semibold text-center"
+      },
+      "secondary": {
+        "style": "bg-surface_highlight border border-border rounded-full py-3 px-6",
+        "text_style": "text-text_primary font-medium text-center"
+      },
+      "ghost": {
+        "style": "bg-transparent py-2 px-4",
+        "text_style": "text-text_secondary font-medium text-center"
+      }
+    },
+    "cards": {
+      "base": {
+        "style": "bg-surface rounded-xl p-4 border border-border shadow-sm",
+        "variant_bento": "flex-1 rounded-2xl p-5 border border-border/50"
+      }
+    },
+    "inputs": {
+      "base": {
+        "style": "bg-surface border border-border rounded-lg p-3 text-text_primary focus:border-brand_primary"
+      }
+    }
+  },
+  "layout_patterns": {
+    "dashboard_bento": {
+      "description": "Asymmetric grid for dashboards. Mix of large hero cards and small stat squares.",
+      "structure": [
+        "Hero Card (Full Width): Welcome + Key Action",
+        "Stat Row (Half Width x2): Attendance / Grades",
+        "List Card (Full Width): Upcoming Schedule or Announcements"
+      ]
+    },
+    "feed_list": {
+      "description": "Clean list for announcements and notifications.",
+      "item_style": "row-layout with avatar/icon left, text middle, timestamp right."
+    }
+  },
+  "assets": {
+    "placeholders": {
+      "student_avatars": [
+        "https://images.pexels.com/photos/18680450/pexels-photo-18680450.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "https://images.pexels.com/photos/18680455/pexels-photo-18680455.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      ],
+      "teacher_avatars": [
+        "https://images.unsplash.com/photo-1746513399803-e988cc54e812?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODd8MHwxfHNlYXJjaHwyfHx0ZWFjaGVyJTIwcG9ydHJhaXQlMjBwcm9mZXNzaW9uYWwlMjBmcmllbmRseXxlbnwwfHx8fDE3NzE4NjU0ODZ8MA&ixlib=rb-4.1.0&q=85",
+        "https://images.unsplash.com/photo-1758685848001-0396a85ba84f?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxODd8MHwxfHNlYXJjaHw0fHx0ZWFjaGVyJTIwcG9ydHJhaXQlMjBwcm9mZXNzaW9uYWwlMjBmcmllbmRseXxlbnwwfHx8fDE3NzE4NjU0ODZ8MA&ixlib=rb-4.1.0&q=85",
+        "https://images.pexels.com/photos/8423069/pexels-photo-8423069.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      ],
+      "school_branding": {
+        "logo_placeholder": "https://via.placeholder.com/150/000000/FFFFFF/?text=School+Logo",
+        "background_texture": "https://images.pexels.com/photos/3137073/pexels-photo-3137073.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "building_image": "https://images.pexels.com/photos/32476662/pexels-photo-32476662.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
+      }
+    }
+  },
+  "accessibility": {
+    "contrast": "Ensure brand_primary has 4.5:1 contrast against background.",
+    "touch_targets": "Minimum 44x44 points for all interactive elements.",
+    "text_scaling": "Use responsive font scaling (PixelRatio.getFontScale())."
+  },
+  "instructions_to_main_agent": [
+    "1. IMPLEMENT THEME CONTEXT: Create a 'ThemeContext.tsx' that provides 'colors', 'typography', and 'spacing'. It must allow injecting 'primary' and 'secondary' colors at runtime.",
+    "2. REACT NATIVE STYLING: Use 'StyleSheet.create'. DO NOT use Tailwind class strings directly unless you have 'nativewind' installed (assuming standard RN StyleSheet for robustness).",
+    "3. FILE EXTENSIONS: The project uses TypeScript. Use '.tsx' for components and '.ts' for utilities/hooks.",
+    "4. ICONS: Use 'lucide-react-native'. Install it if missing: 'yarn add lucide-react-native react-native-svg'.",
+    "5. SAFE AREAS: Always wrap screens in 'SafeAreaView' (from 'react-native-safe-area-context').",
+    "6. DATA-TESTID: Add 'testID' prop to all interactables (React Native uses 'testID' instead of 'data-testid').",
+    "7. NAVIGATION: Use 'expo-router' (since 'app' directory exists). Use 'Tabs' for the main role dashboards.",
+    "8. MOCKED DATA: Create a 'mockData.ts' file using the asset URLs provided above to seed the app."
+  ],
+  "UNIVERSAL_GUIDELINES": [
+    "Avoid generic centered layouts. Use left-align for text-heavy content.",
+    "Use 'testID' for all interactive elements.",
+    "Never use 'alert()'. Use a custom Toast or Modal component.",
+    "Ensure Dark Mode support is first-class, not an afterthought."
+  ]
+}
