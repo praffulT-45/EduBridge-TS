@@ -157,7 +157,7 @@ router.post('/auth/register', async (req: Request, res: Response) => {
   await col('users').insertOne(userDoc);
 
   const token = createToken(userId, role, school_id);
-  const { _id, password_hash: _ph, ...userData } = userDoc;
+  const { _id, password_hash: _ph, ...userData } = userDoc as any;
   res.json({ access_token: token, user: userData, school: clean(school) });
 });
 
