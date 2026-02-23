@@ -163,7 +163,15 @@ def test_dashboard_endpoints():
             
             if response.status_code == 200:
                 data = response.json()
-                if "stats" in data:
+                # Parent dashboard has different structure (children, bookings, announcements)
+                if role == "parent":
+                    if "children" in data:
+                        log(f"✅ {role.capitalize()} dashboard working", "SUCCESS")
+                        results[role] = True
+                    else:
+                        log(f"❌ {role.capitalize()} dashboard missing children data", "ERROR")
+                        results[role] = False
+                elif "stats" in data:
                     log(f"✅ {role.capitalize()} dashboard working", "SUCCESS")
                     results[role] = True
                 else:
