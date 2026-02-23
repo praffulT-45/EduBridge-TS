@@ -642,6 +642,139 @@ async def rsvp_activity(activity_id: str, current_user: Dict = Depends(get_curre
     await db.activity_rsvps.insert_one({"activity_id": activity_id, "user_id": current_user["user_id"], "user_name": current_user["name"], "created_at": datetime.now(timezone.utc)})
     return {"message": "RSVP confirmed", "rsvped": True}
 
+# ─── Grades CRUD ─────────────────────────────────────────────────────────────────
+
+@api_router.post("/grades")
+async def create_grade(req: GradeCreateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] not in ["teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Only teachers/admins can create grades")
+    student = await db.users.find_one({"user_id": req.student_id, "school_id": current_user["school_id"]})
+    if not student:
+        raise HTTPException(status_code=404, detail="Student not found")
+    grade_doc = {
+        "grade_id": f"grade_{uuid.uuid4().hex[:12]}",
+        "student_id": req.student_id,
+        "student_name": student["name"],
+        "teacher_id": current_user["user_id"],
+        "school_id": current_user["school_id"],
+        "subject": req.subject,
+        "score": req.score,
+        "max_score": req.max_score,
+        "grade_type": req.grade_type,
+        "term": req.term,
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.grades.insert_one(grade_doc)
+    return {k: v for k, v in grade_doc.items() if k != "_id"}
+
+@api_router.put("/grades/{grade_id}")
+async def update_grade(grade_id: str, req: GradeUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] not in ["teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.grades.update_one({"grade_id": grade_id, "school_id": current_user["school_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Grade not found")
+    return {"message": "Grade updated"}
+
+@api_router.delete("/grades/{grade_id}")
+async def delete_grade(grade_id: str, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] not in ["teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    result = await db.grades.delete_one({"grade_id": grade_id, "school_id": current_user["school_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Grade not found")
+    return {"message": "Grade deleted"}
+
+# ─── Goals Update/Delete ────────────────────────────────────────────────────────
+
+@api_router.put("/goals/{goal_id}")
+async def update_goal(goal_id: str, req: GoalUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] not in ["teacher", "admin", "student"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.goals.update_one({"goal_id": goal_id, "school_id": current_user["school_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return {"message": "Goal updated"}
+
+@api_router.delete("/goals/{goal_id}")
+async def delete_goal(goal_id: str, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] not in ["teacher", "admin"]:
+        raise HTTPException(status_code=403, detail="Access denied")
+    result = await db.goals.delete_one({"goal_id": goal_id, "school_id": current_user["school_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Goal not found")
+    return {"message": "Goal deleted"}
+
+# ─── Schedule Slots Update/Delete ────────────────────────────────────────────────
+
+@api_router.put("/schedule/slots/{slot_id}")
+async def update_slot(slot_id: str, req: SlotUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "teacher":
+        raise HTTPException(status_code=403, detail="Only teachers can update slots")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.schedule_slots.update_one({"slot_id": slot_id, "teacher_id": current_user["user_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Slot not found")
+    return {"message": "Slot updated"}
+
+@api_router.delete("/schedule/slots/{slot_id}")
+async def delete_slot(slot_id: str, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "teacher":
+        raise HTTPException(status_code=403, detail="Only teachers can delete slots")
+    slot = await db.schedule_slots.find_one({"slot_id": slot_id, "teacher_id": current_user["user_id"]})
+    if not slot:
+        raise HTTPException(status_code=404, detail="Slot not found")
+    if slot.get("is_booked"):
+        raise HTTPException(status_code=400, detail="Cannot delete a booked slot")
+    await db.schedule_slots.delete_one({"slot_id": slot_id})
+    return {"message": "Slot deleted"}
+
+# ─── Announcements Update ────────────────────────────────────────────────────────
+
+@api_router.put("/announcements/{ann_id}")
+async def update_announcement(ann_id: str, req: AnnouncementUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can update announcements")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.announcements.update_one({"ann_id": ann_id, "school_id": current_user["school_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Announcement not found")
+    return {"message": "Announcement updated"}
+
+# ─── Activities Update/Delete ────────────────────────────────────────────────────
+
+@api_router.put("/activities/{activity_id}")
+async def update_activity(activity_id: str, req: ActivityUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can update activities")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.activities.update_one({"activity_id": activity_id, "school_id": current_user["school_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    return {"message": "Activity updated"}
+
+@api_router.delete("/activities/{activity_id}")
+async def delete_activity(activity_id: str, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can delete activities")
+    result = await db.activities.delete_one({"activity_id": activity_id, "school_id": current_user["school_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Activity not found")
+    await db.activity_rsvps.delete_many({"activity_id": activity_id})
+    return {"message": "Activity deleted"}
+
 # ─── People Lists ────────────────────────────────────────────────────────────────
 
 @api_router.get("/students")
@@ -653,6 +786,61 @@ async def get_students(current_user: Dict = Depends(get_current_user)):
 @api_router.get("/teachers")
 async def get_teachers(current_user: Dict = Depends(get_current_user)):
     return await db.users.find({"school_id": current_user["school_id"], "role": "teacher"}, {"_id": 0, "password_hash": 0}).to_list(50)
+
+# ─── Admin User Management ───────────────────────────────────────────────────────
+
+@api_router.get("/users")
+async def list_users(current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can manage users")
+    users = await db.users.find({"school_id": current_user["school_id"]}, {"_id": 0, "password_hash": 0}).to_list(500)
+    return users
+
+@api_router.post("/users")
+async def create_user(req: UserCreateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can create users")
+    existing = await db.users.find_one({"email": req.email.lower()})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email already registered")
+    user_id = f"user_{uuid.uuid4().hex[:12]}"
+    user_doc = {
+        "user_id": user_id,
+        "email": req.email.lower(),
+        "name": req.name,
+        "role": req.role,
+        "school_id": current_user["school_id"],
+        "subject": req.subject,
+        "parent_id": req.parent_id,
+        "password_hash": hash_password(req.password),
+        "picture": None,
+        "created_at": datetime.now(timezone.utc),
+    }
+    await db.users.insert_one(user_doc)
+    return {k: v for k, v in user_doc.items() if k not in ["_id", "password_hash"]}
+
+@api_router.put("/users/{user_id}")
+async def update_user(user_id: str, req: UserUpdateRequest, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can update users")
+    update = {k: v for k, v in req.dict().items() if v is not None}
+    if not update:
+        raise HTTPException(status_code=400, detail="No fields to update")
+    result = await db.users.update_one({"user_id": user_id, "school_id": current_user["school_id"]}, {"$set": update})
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "User updated"}
+
+@api_router.delete("/users/{user_id}")
+async def delete_user(user_id: str, current_user: Dict = Depends(get_current_user)):
+    if current_user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Only admins can delete users")
+    if user_id == current_user["user_id"]:
+        raise HTTPException(status_code=400, detail="Cannot delete yourself")
+    result = await db.users.delete_one({"user_id": user_id, "school_id": current_user["school_id"]})
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    return {"message": "User deleted"}
 
 # ─── Seed Data ───────────────────────────────────────────────────────────────────
 
