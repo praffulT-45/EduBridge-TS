@@ -174,7 +174,7 @@ router.post('/auth/google/callback', async (req: Request, res: Response) => {
     const name = payload.name || email.split('@')[0];
     const picture = payload.picture || null;
 
-    let user = await col('users').findOne({ email: email.toLowerCase() });
+    let user: any = await col('users').findOne({ email: email.toLowerCase() });
     let school: any = null;
 
     if (user) {
