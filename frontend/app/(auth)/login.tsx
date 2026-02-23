@@ -12,7 +12,7 @@ import * as api from '../../utils/api';
 
 export default function Login() {
   const { colors, spacing, radius } = useTheme();
-  const { login, isLoading: authLoading } = useAuth();
+  const { login, user, isLoading: authLoading } = useAuth();
   const router = useRouter();
 
   const [email, setEmail] = useState('');
@@ -20,6 +20,12 @@ export default function Login() {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [seeding, setSeeding] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      router.replace(`/(${user.role})` as any);
+    }
+  }, [user]);
   const s = styles(colors, spacing, radius);
 
   const handleLogin = async () => {
