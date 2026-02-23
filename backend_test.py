@@ -584,12 +584,12 @@ def test_activities():
                 rsvp_resp = response.json()
                 log(f"✅ RSVP working: {rsvp_resp['message']}", "SUCCESS")
                 
-                # Test RSVP toggle (remove)
+                # Test RSVP again (should show already RSVPd message)
                 response = make_authenticated_request("POST", f"/activities/{activity_id}/rsvp", "student")
-                if response.status_code == 200:
-                    log("✅ RSVP toggle working", "SUCCESS")
+                if response.status_code == 400 and "Already RSVPd" in response.text:
+                    log("✅ RSVP duplicate protection working", "SUCCESS")
                 else:
-                    log(f"❌ RSVP toggle failed: {response.status_code}", "ERROR")
+                    log(f"❌ RSVP duplicate protection failed: {response.status_code}", "ERROR")
                     return False
             else:
                 log(f"❌ RSVP failed: {response.status_code}", "ERROR")
