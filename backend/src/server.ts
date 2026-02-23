@@ -64,9 +64,9 @@ async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   try {
     const token = authHeader.split(' ')[1];
     const payload: any = jwt.verify(token, JWT_SECRET);
-    const user = await col('users').findOne({ user_id: payload.sub });
+    const user = await col('users').findOne({ user_id: payload.sub }) as any;
     if (!user) return res.status(401).json({ detail: 'User not found' });
-    (req as any).user = user as AuthUser;
+    (req as any).user = user;
     next();
   } catch (err) {
     return res.status(401).json({ detail: 'Invalid or expired token' });
