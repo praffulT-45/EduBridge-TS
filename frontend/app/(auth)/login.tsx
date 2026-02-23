@@ -30,7 +30,7 @@ export default function Login() {
     setLoading(true);
     try {
       await login(email.trim(), password.trim());
-      // Navigation happens via index.tsx redirect
+      router.replace('/' as any);
     } catch (e: any) {
       Alert.alert('Login Failed', e.message || 'Invalid credentials');
     } finally {
