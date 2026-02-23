@@ -929,7 +929,7 @@ router.post('/users', authMiddleware, async (req: Request, res: Response) => {
     created_at: new Date(),
   };
   await col('users').insertOne(userDoc);
-  const { _id, password_hash: _ph, ...result } = userDoc;
+  const { _id, password_hash: _ph, ...result } = userDoc as any;
   res.json(result);
 });
 
