@@ -104,6 +104,64 @@ class ActivityCreateRequest(BaseModel):
     location: str
     category: str = "general"
 
+class GradeCreateRequest(BaseModel):
+    student_id: str
+    subject: str
+    score: int
+    max_score: int = 100
+    grade_type: str = "assessment"
+    term: str = "Term 1"
+
+class GradeUpdateRequest(BaseModel):
+    subject: Optional[str] = None
+    score: Optional[int] = None
+    max_score: Optional[int] = None
+    grade_type: Optional[str] = None
+    term: Optional[str] = None
+
+class UserCreateRequest(BaseModel):
+    email: str
+    password: str
+    name: str
+    role: str
+    school_id: str
+    subject: Optional[str] = None
+    parent_id: Optional[str] = None
+
+class UserUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = None
+    subject: Optional[str] = None
+    parent_id: Optional[str] = None
+
+class GoalUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    target_date: Optional[str] = None
+    category: Optional[str] = None
+    status: Optional[str] = None
+    progress: Optional[int] = None
+
+class AnnouncementUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    content: Optional[str] = None
+    priority: Optional[str] = None
+    category: Optional[str] = None
+
+class ActivityUpdateRequest(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    date: Optional[str] = None
+    location: Optional[str] = None
+    category: Optional[str] = None
+
+class SlotUpdateRequest(BaseModel):
+    date: Optional[str] = None
+    start_time: Optional[str] = None
+    end_time: Optional[str] = None
+    notes: Optional[str] = None
+
 # ─── Auth Utilities ─────────────────────────────────────────────────────────────
 
 def hash_password(password: str) -> str:
