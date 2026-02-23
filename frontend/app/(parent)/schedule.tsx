@@ -75,7 +75,7 @@ export default function ParentSchedule() {
 
         {/* Tabs */}
         <View style={[s.tabs, { backgroundColor: colors.surface_highlight }]}>
-          {[['available', 'Available Slots'], ['my-bookings', 'My Bookings']] as const}.map(([key, label]: [string, string]) => (
+          {([['available', 'Available Slots'], ['my-bookings', 'My Bookings']] as [string, string][]).map(([key, label]) => (
             <TouchableOpacity key={key} testID={`tab-${key}`} style={[s.tab, tab === key && { backgroundColor: colors.brand_primary }]} onPress={() => setTab(key as any)}>
               <Text style={[s.tabText, { color: tab === key ? colors.brand_contrast : colors.text_secondary }]}>{label}</Text>
             </TouchableOpacity>
