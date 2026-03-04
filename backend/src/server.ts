@@ -1,105 +1,37 @@
 import express, { Request, Response, NextFunction } from 'express';
-import mongoose from 'mongoose';
 import cors from 'cors';
-import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { v4 as uuidv4 } from 'uuid';
-import dotenv from 'dotenv';
 
-dotenv.config();
+import { PORT } from './config';
+import { connectDB, col } from './db';
+import { authMiddleware, hashPassword, verifyPassword, createToken, AuthUser } from './auth';
+import { shortId, clean, cleanList } from './utils';
 
-// ─── Config ─────────────────────────────────────────────────────────────────────
-const MONGO_URL = process.env.MONGO_URL || 'mongodb://localhost:27017';
-const DB_NAME = process.env.DB_NAME || 'test_database';
-const JWT_SECRET = process.env.JWT_SECRET || 'edubridge-secret-key-2026';
-const JWT_EXPIRY_DAYS = 7;
-const PORT = 8001;
+// ─── Consolidated route modules ──────────────────────────────────────────────
+import pageFetchRouter from './routes/pageFetch';
+import actionViewRouter from './routes/actionView';
+import userStateRouter from './routes/userState';
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-// ─── MongoDB Connection ─────────────────────────────────────────────────────────
-let db: mongoose.Connection;
-
-async function connectDB() {
-  await mongoose.connect(`${MONGO_URL}/${DB_NAME}`);
-  db = mongoose.connection;
-  console.log(`Connected to MongoDB: ${DB_NAME}`);
-}
-
-// ─── Helper Collections ─────────────────────────────────────────────────────────
-const col = (name: string) => mongoose.connection.collection(name);
-
-// ─── Auth Helpers ───────────────────────────────────────────────────────────────
-function hashPassword(password: string): string {
-  return bcrypt.hashSync(password, 12);
-}
-
-function verifyPassword(password: string, hashed: string): boolean {
-  return bcrypt.compareSync(password, hashed);
-}
-
-function createToken(userId: string, role: string, schoolId: string): string {
-  return jwt.sign(
-    { sub: userId, role, school_id: schoolId },
-    JWT_SECRET,
-    { expiresIn: `${JWT_EXPIRY_DAYS}d` }
-  );
-}
-
-// ─── Auth Middleware ─────────────────────────────────────────────────────────────
-interface AuthUser {
-  user_id: string;
-  role: string;
-  school_id: string;
-  [key: string]: any;
-}
-
-async function authMiddleware(req: Request, res: Response, next: NextFunction) {
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ detail: 'Missing or invalid token' });
-  }
-  try {
-    const token = authHeader.split(' ')[1];
-    const payload: any = jwt.verify(token, JWT_SECRET);
-    const user = await col('users').findOne({ user_id: payload.sub }) as any;
-    if (!user) return res.status(401).json({ detail: 'User not found' });
-    (req as any).user = user;
-    next();
-  } catch (err) {
-    return res.status(401).json({ detail: 'Invalid or expired token' });
-  }
-}
-
-// ─── Utility ────────────────────────────────────────────────────────────────────
-function shortId(): string {
-  return uuidv4().replace(/-/g, '').slice(0, 12);
-}
-
-function clean(doc: any): any {
-  if (!doc) return doc;
-  const { _id, ...rest } = doc;
-  return rest;
-}
-
-function cleanList(docs: any[]): any[] {
-  return docs.map(d => {
-    const { _id, password_hash, ...rest } = d;
-    return rest;
-  });
-}
+// ═══════════════════════════════════════════════════════════════════════════════
+// CONSOLIDATED API ROUTES (new pattern: page/fetch, action/view, user/state)
+// ═══════════════════════════════════════════════════════════════════════════════
+app.use('/api', pageFetchRouter);
+app.use('/api', actionViewRouter);
+app.use('/api', userStateRouter);
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ROUTES
+// LEGACY REST ROUTES (kept for backward compatibility)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const router = express.Router();
 
 // ─── Health ─────────────────────────────────────────────────────────────────────
 router.get('/', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', app: 'EduBridge API', version: '2.0.0', stack: 'TypeScript/Express.js' });
+  res.json({ status: 'ok', app: 'EduBridge API', version: '3.0.0', stack: 'TypeScript/Express.js' });
 });
 
 // ─── Schools ────────────────────────────────────────────────────────────────────
@@ -167,7 +99,6 @@ router.post('/auth/google/callback', async (req: Request, res: Response) => {
   if (!credential) return res.status(400).json({ detail: 'Google credential required' });
 
   try {
-    // Decode google JWT (no verification for MVP — production should verify with Google)
     const parts = credential.split('.');
     const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
     const email = payload.email;
@@ -211,13 +142,11 @@ router.post('/auth/google/callback', async (req: Request, res: Response) => {
 
 // ─── Seed Demo Data ─────────────────────────────────────────────────────────────
 router.post('/seed', async (_req: Request, res: Response) => {
-  // Clear existing
   const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps'];
   for (const c of collections) {
     try { await col(c).drop(); } catch {}
   }
 
-  // School
   await col('schools').insertOne({
     school_id: 'school_riverside',
     name: 'Riverside Academy',
@@ -228,7 +157,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
     address: '123 Education Lane, Springfield',
   });
 
-  // Users
   const pw = hashPassword('pass123');
   const users = [
     { user_id: 'user_alex', email: 'alex@riverside.edu', name: 'Alex Johnson', role: 'student', school_id: 'school_riverside', subject: 'Mathematics', parent_id: 'user_robert', password_hash: pw, picture: null, created_at: new Date() },
@@ -241,7 +169,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('users').insertMany(users);
 
-  // Grades
   const now = new Date();
   const grades = [
     { grade_id: 'grade_1', student_id: 'user_alex', student_name: 'Alex Johnson', teacher_id: 'user_emily', school_id: 'school_riverside', subject: 'Mathematics', score: 88, max_score: 100, grade_type: 'exam', term: 'Term 1', created_at: now },
@@ -255,7 +182,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('grades').insertMany(grades);
 
-  // Attendance
   const today = new Date().toISOString().split('T')[0];
   const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
   const attendance = [
@@ -267,7 +193,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('attendance').insertMany(attendance);
 
-  // Goals
   const goals = [
     { goal_id: 'goal_1', student_id: 'user_alex', student_name: 'Alex Johnson', teacher_id: 'user_emily', teacher_name: 'Dr. Emily Chen', school_id: 'school_riverside', title: 'Master Algebra', description: 'Complete all algebra modules with 80%+ score', target_date: '2026-04-15', category: 'academic', status: 'in_progress', progress: 65, created_at: now },
     { goal_id: 'goal_2', student_id: 'user_alex', student_name: 'Alex Johnson', teacher_id: 'user_james', teacher_name: 'Mr. James Wilson', school_id: 'school_riverside', title: 'Science Project', description: 'Complete the volcano experiment and submit report', target_date: '2026-03-20', category: 'project', status: 'in_progress', progress: 40, created_at: now },
@@ -275,7 +200,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('goals').insertMany(goals);
 
-  // Schedule Slots
   const futureDate1 = new Date(Date.now() + 3 * 86400000).toISOString().split('T')[0];
   const futureDate2 = new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0];
   const futureDate3 = new Date(Date.now() + 7 * 86400000).toISOString().split('T')[0];
@@ -286,13 +210,11 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('schedule_slots').insertMany(slots);
 
-  // Bookings
   const bookings = [
     { booking_id: 'booking_1', slot_id: 'slot_1', teacher_id: 'user_emily', teacher_name: 'Dr. Emily Chen', parent_id: 'user_robert', parent_name: 'Robert Johnson', child_id: 'user_alex', child_name: 'Alex Johnson', school_id: 'school_riverside', date: futureDate1, start_time: '14:00', end_time: '15:00', notes: 'Discuss Alex\'s math progress', status: 'confirmed', created_at: now },
   ];
   await col('bookings').insertMany(bookings);
 
-  // Announcements
   const announcements = [
     { ann_id: 'ann_1', school_id: 'school_riverside', title: 'Final Exam Schedule Released', content: 'The final examination schedule for Term 1 has been released. Please check the school portal. Exams begin March 15th.', priority: 'high', category: 'academic', date: new Date(Date.now() - 3 * 3600000).toISOString(), author_id: 'user_sarah', author_name: 'Sarah Anderson' },
     { ann_id: 'ann_2', school_id: 'school_riverside', title: 'Annual Sports Day - Register Now!', content: 'Sports Day on March 22nd. Register for track and field, swimming, basketball. Sign-up deadline: March 10th.', priority: 'medium', category: 'event', date: new Date(Date.now() - 24 * 3600000).toISOString(), author_id: 'user_sarah', author_name: 'Sarah Anderson' },
@@ -300,7 +222,6 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('announcements').insertMany(announcements);
 
-  // Activities
   const activities = [
     { activity_id: 'act_1', school_id: 'school_riverside', title: 'Annual Science Fair', description: 'Showcase your science projects. Prizes for top 3 entries in each category.', date: '2026-03-05', location: 'Main Hall', category: 'academic', rsvp_count: 0 },
     { activity_id: 'act_2', school_id: 'school_riverside', title: 'Art & Culture Exhibition', description: 'Student artwork display and cultural performances.', date: '2026-03-10', location: 'Art Gallery', category: 'cultural', rsvp_count: 0 },
@@ -321,7 +242,7 @@ router.post('/reset', async (_req: Request, res: Response) => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// DASHBOARD ENDPOINTS
+// DASHBOARD ENDPOINTS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/dashboard/student', authMiddleware, async (req: Request, res: Response) => {
@@ -337,7 +258,6 @@ router.get('/dashboard/student', authMiddleware, async (req: Request, res: Respo
   const presentCount = allAtt.filter(a => a.status === 'present').length;
   const attRate = allAtt.length > 0 ? (presentCount / allAtt.length) * 100 : 0;
 
-  // Today's schedule (mock for demo)
   const today_schedule = [
     { time: '08:00', subject: 'Mathematics', room: 'Room 101', teacher: 'Dr. Emily Chen' },
     { time: '09:15', subject: 'Science', room: 'Lab 203', teacher: 'Mr. James Wilson' },
@@ -438,7 +358,7 @@ router.get('/dashboard/admin', authMiddleware, async (req: Request, res: Respons
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// GRADES CRUD
+// GRADES CRUD (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/grades', authMiddleware, async (req: Request, res: Response) => {
@@ -502,7 +422,7 @@ router.delete('/grades/:gradeId', authMiddleware, async (req: Request, res: Resp
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ATTENDANCE
+// ATTENDANCE (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/attendance', authMiddleware, async (req: Request, res: Response) => {
@@ -545,7 +465,7 @@ router.post('/attendance', authMiddleware, async (req: Request, res: Response) =
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// GOALS
+// GOALS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/goals', authMiddleware, async (req: Request, res: Response) => {
@@ -632,7 +552,7 @@ router.delete('/goals/:goalId', authMiddleware, async (req: Request, res: Respon
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// SCHEDULE SLOTS
+// SCHEDULE SLOTS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/schedule/slots', authMiddleware, async (req: Request, res: Response) => {
@@ -694,7 +614,7 @@ router.delete('/schedule/slots/:slotId', authMiddleware, async (req: Request, re
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// BOOKINGS
+// BOOKINGS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/bookings', authMiddleware, async (req: Request, res: Response) => {
@@ -756,7 +676,7 @@ router.put('/bookings/:bookingId/cancel', authMiddleware, async (req: Request, r
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ANNOUNCEMENTS
+// ANNOUNCEMENTS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/announcements', authMiddleware, async (req: Request, res: Response) => {
@@ -812,7 +732,7 @@ router.delete('/announcements/:annId', authMiddleware, async (req: Request, res:
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ACTIVITIES
+// ACTIVITIES (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/activities', authMiddleware, async (req: Request, res: Response) => {
@@ -878,7 +798,7 @@ router.delete('/activities/:activityId', authMiddleware, async (req: Request, re
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// PEOPLE LISTS
+// PEOPLE LISTS (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/students', authMiddleware, async (req: Request, res: Response) => {
@@ -895,7 +815,7 @@ router.get('/teachers', authMiddleware, async (req: Request, res: Response) => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// ADMIN USER MANAGEMENT
+// ADMIN USER MANAGEMENT (legacy)
 // ═══════════════════════════════════════════════════════════════════════════════
 
 router.get('/users', authMiddleware, async (req: Request, res: Response) => {

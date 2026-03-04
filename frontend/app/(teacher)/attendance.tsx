@@ -1,38 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
 import { CheckCircle, XCircle, Clock, Users } from 'lucide-react-native';
+
+interface AttendancePageData {
+  students: any[];
+  attendance: any[];
+  date: string;
+}
 
 export default function TeacherAttendance() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [students, setStudents] = useState<any[]>([]);
+  const { data: pageData, loading, refetch } = usePageFetch<AttendancePageData>(PageURI.TEACHER_ATTENDANCE);
+  const { execute, loading: saving } = useApiCall();
   const [attendance, setAttendance] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const today = new Date().toISOString().split('T')[0];
 
-  useEffect(() => {
-    loadData();
-  }, []);
+  const students = pageData?.students ?? [];
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const [studs, att] = await Promise.all([
-        api.get('/api/students', token!),
-        api.get('/api/attendance', token!),
-      ]);
-      setStudents(studs);
-      const todayAtt: Record<string, string> = {};
-      att.filter((a: any) => a.date === today).forEach((a: any) => { todayAtt[a.student_id] = a.status; });
-      setAttendance(todayAtt);
-    } catch {}
-    setLoading(false);
-  };
+  // Sync server attendance into local state when page data loads
+  if (pageData && Object.keys(attendance).length === 0 && pageData.attendance.length > 0) {
+    const todayAtt: Record<string, string> = {};
+    pageData.attendance.forEach((a: any) => { todayAtt[a.student_id] = a.status; });
+    setAttendance(todayAtt);
+  }
 
   const markAll = (status: string) => {
     const newAtt: Record<string, string> = {};
@@ -45,18 +38,14 @@ export default function TeacherAttendance() {
   };
 
   const saveAttendance = async () => {
-    setSaving(true);
     try {
-      await Promise.all(
-        Object.entries(attendance).map(([student_id, status]) =>
-          api.post('/api/attendance', { student_id, date: today, status }, token!)
-        )
-      );
+      const records = Object.entries(attendance).map(([student_id, status]) => ({
+        student_id, date: today, status,
+      }));
+      await execute(Action.ATTENDANCE_MARK_BULK, { records });
       Alert.alert('Saved!', 'Attendance saved successfully');
     } catch (e: any) {
       Alert.alert('Error', e.message);
-    } finally {
-      setSaving(false);
     }
   };
 
