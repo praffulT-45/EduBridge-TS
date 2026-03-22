@@ -5,12 +5,12 @@ alwaysApply: true
 
 # EduBridge-TS — Project Architecture
 
-Last updated: **March 22, 2026**
+Last updated: **March 22, 2026** (post validation-hardening)
 
 ## Stack
 
-- **Backend**: Express.js (TypeScript), MongoDB (driver-only, no Mongoose), JWT auth, `bcryptjs`
-- **Frontend**: Expo SDK 54, React Native, `expo-router` (file-based routing), `react-native-mmkv` for persistence, Lucide icons
+- **Backend**: Express.js (TypeScript), MongoDB (Mongoose connection + raw `col()` driver), JWT auth, `bcryptjs`
+- **Frontend**: Expo SDK 54, React Native, `expo-router` (file-based routing), `react-native-mmkv` for persistence, Lucide icons v1.0.0-rc.1, Redux Toolkit
 - **Shared**: `libs/aapi-models/` — TypeScript package (`@edubridge/aapi-models`) consumed by both via `tsconfig.json` path aliases
 
 ## Three-Endpoint API Pattern
@@ -33,9 +33,56 @@ All responses are wrapped in `ResponseWrapper<T>` with `RESPONSE`, `SESSION`, `S
 
 Both `frontend/tsconfig.json` and `backend/tsconfig.json` resolve `@edubridge/aapi-models` to `../libs/aapi-models/index.ts`.
 
+## Backend Layered Architecture
+
+```
+backend/src/
+  server.ts           — Express app, calls connectDB() + ensureIndexes()
+  config.ts           — env vars
+  db.ts               — connectDB(), col(), ensureIndexes() (15 compound indexes)
+  auth.ts             — JWT middleware (strips _id + password_hash), hashPassword, createToken
+
+  shared/
+    types.ts           — AuthUser interface
+    errors.ts          — AppError class
+    guards.ts          — requireRole, requireTierFeature (with expiry check),
+                         requireTenantCapacity, requireOwnership
+    helpers.ts         — shortId, clean, cleanList
+    responseBuilder.ts — buildSession, wrapPage, wrapAction, wrapError (DRY)
+
+  repos/  (11 files)   — ONLY layer that calls col(); typed query methods
+  services/ (12 files) — Business logic, validation, RBAC, tier checks; calls repos
+  routes/              — Thin dispatchers; calls services, wraps with responseBuilder
+
+  middleware/
+    errorHandler.ts    — Global Express error handler (AppError-aware)
+
+  mentor/              — chatEngine, contextBuilder, analyticsEngine, reportGenerator, nudgeEngine
+  feed/                — feedEngine, feedGenerator
+  llm/                 — Provider-agnostic LLM interface
+  scheduler.ts         — setInterval-based scheduled tasks (uses repos/services)
+```
+
+**Design rules**:
+- Only repos call `col()` — single source of truth per collection
+- Only services call repos — validation, RBAC, tier checks happen here
+- Routes never import repos (except `schoolRepo` for tier-gated page lookups)
+- Mentor/feed engines use repos, called through their service
+
+## Security & Multi-Tenancy
+
+- **Tenant isolation**: All repo queries for tenant-scoped data require `schoolId` as a mandatory parameter; no optional school_id filters
+- **Tier gating**: `requireTierFeature(school, feature)` checks both feature flags AND subscription expiry (`expiresAt`)
+- **Capacity enforcement**: `requireTenantCapacity(school, count, 'maxStudents'|'maxTeachers')` enforced in registration and admin user creation
+- **Auth middleware**: Strips `_id` and `password_hash` from user before setting on request — sensitive fields never propagate
+- **Google SSO**: Requires explicit `school_id` for new user registration (no hardcoded defaults)
+- **MongoDB indexes**: `ensureIndexes()` in `db.ts` creates compound indexes on all collections for tenant-scoped queries and unique constraints
+- **Seed/Reset**: Gated by `requireRole(user, 'admin')` + `NODE_ENV !== 'production'`
+- **Goal update IDOR**: `requireOwnership` prevents students from modifying other students' goals
+
 ## Adding a New Page
 
-1. Add a `case` to `resolvePageData()` in `pageFetch.ts`
+1. Add a `case` to `resolvePageData()` in `pageFetch.ts`, calling a service method
 2. Add the URI string to `PageURI` in `frontend/utils/AAPI.ts`
 3. Use `usePageFetch<T>(PageURI.MY_PAGE)` in the screen component
 
@@ -43,37 +90,40 @@ Both `frontend/tsconfig.json` and `backend/tsconfig.json` resolve `@edubridge/aa
 
 1. Define request/response interfaces in `libs/aapi-models/actions.ts`
 2. Add the action string to the `ActionType` const and map it in `ActionMap`
-3. Add a `case` to `resolveAction()` in `actionView.ts`
-4. Frontend calls: `await execute(ActionType.MY_ACTION, { ...data })`  — fully type-safe
+3. Add a `case` to `resolveAction()` in `actionView.ts`, calling a service method
+4. Frontend calls: `await execute(ActionType.MY_ACTION, { ...data })` — fully type-safe
 
 ## Roles & Tenancy
 
 - **Roles**: Use `UserRole` / `UserRoleValue` from `@edubridge/aapi-models` (never inline `'student' | 'parent'...`)
-- **Backend guard**: `requireRole(user, UserRole.STUDENT, UserRole.TEACHER)`
+- **Backend guard**: `requireRole(user, 'student', 'teacher')`
 - **Tenant type**: Currently only `TenantType.SCHOOL`
-- **Tiers**: `basic`, `ai_plus`, `ultimate` — feature flags in `TIER_FEATURES`
-- **Backend tier guard**: `requireTierFeature(school, 'mentorChat')`
+- **Tiers**: `basic`, `ai_plus`, `ultimate` — feature flags + capacity limits in `TIER_FEATURES`
+- **Backend tier guard**: `requireTierFeature(school, 'mentorChat')` — also checks subscription expiry
+- **Capacity guard**: `requireTenantCapacity(school, currentCount, 'maxStudents')` — enforces tier limits
 - **School doc** stores `tenantType` and `subscription: { tier, startsAt, expiresAt, autoRenew }`
 - `/user/state` returns `meta.tierFeatures` so frontend knows available features
 
-## Frontend Conventions
+## Frontend State Management
 
+- **Redux Toolkit**: `store/store.ts` — `authSlice` (session, login, register, googleLogin, fetchUserState) + `uiSlice` (theme, brand colors, toasts, loading)
+- **Middleware**: `sessionMiddleware.ts` — handles 401 errors, brand color sync, auto-fetches user state
+- **AuthContext**: Thin facade over Redux store; dispatches to `authSlice`, selects from store
 - **AAPI client** (`frontend/utils/AAPI.ts`): singleton `aapi`, methods `fetchPage`, `apiCall`, `getUserState`
 - **Hooks**: `usePageFetch` (TTL cache), `useActionHandler` (type-safe execute + retry), `useUserState`
-- **Cache**: `PageCache.ts` — in-memory TTL with `softTtl`/`hardTtl`, `RefreshType` enum for pull-to-refresh
+- **Cache**: `PageCache.ts` — in-memory TTL with `softTtl`/`hardTtl`, `RefreshType` enum
 - **Storage**: `MMKVStorage` (synchronous) for auth token, user, school, theme
-- **Auth**: `AuthContext` — `User`/`School` are type aliases of `UserProfile`/`SchoolProfile`
 
 ## Backend Conventions
 
-- `col('name')` for MongoDB collections (no Mongoose)
+- `col('name')` for MongoDB collections (Mongoose connection, raw driver access)
 - `shortId()` for IDs: `prefix_${shortId()}` (e.g. `grade_`, `att_`, `goal_`)
-- `AppError(statusCode, message)` for domain errors
+- `AppError(statusCode, message)` for domain errors — caught by global error handler
 - `clean(doc)` strips `_id`, `cleanList(docs)` strips `_id` + `password_hash`
-- Seed data in `seedDemoData()` inside `actionView.ts`, school is "Riverside Academy"
+- All repo methods that return docs strip `_id` via `.project({ _id: 0 })`
 
 ## Key Chat References
 
 - [MMKV storage migration](9ab9ef6b-6354-4f77-9925-7d6c5887ee16) — replaced AsyncStorage with react-native-mmkv
-- [Navigation, roadmap, RTK, yarn](44644f09-2ed4-44a8-8af7-edadc7d248d9) — product roadmap, navigation patterns, RTK Query (later removed), yarn fixes
-- [Mentor, API consolidation, shared models](37ce8126-edca-4674-8c12-9f87a9d52651) — mentor agent system, 3-endpoint consolidation, hooks, AAPI model alignment, shared libs, action types, tenant/tier models
+- [Navigation, roadmap, RTK, yarn](44644f09-2ed4-44a8-8af7-edadc7d248d9) — product roadmap, navigation patterns, yarn fixes
+- [Mentor, API, models, architecture, hardening](37ce8126-edca-4674-8c12-9f87a9d52651) — mentor agent, 3-endpoint consolidation, hooks, AAPI models, shared libs, action types, tenant/tier models, Redux store, backend layered architecture refactor, validation hardening
