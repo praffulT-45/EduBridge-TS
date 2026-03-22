@@ -54,7 +54,7 @@ export default function FeedScreen() {
     }
   };
 
-  const interact = async (itemId: string, action: string) => {
+  const interact = async (itemId: string, action: 'viewed' | 'liked' | 'saved' | 'dismissed') => {
     try {
       await execute(Action.FEED_INTERACT, { item_id: itemId, action });
       if (action === 'dismissed') refetch();

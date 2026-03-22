@@ -38,7 +38,7 @@ interface RegisterData {
   email: string;
   password: string;
   name: string;
-  role: string;
+  role: 'student' | 'parent' | 'teacher' | 'admin';
   school_id: string;
 }
 
@@ -98,10 +98,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const googleLogin = async (sessionId: string, role?: string, schoolId?: string) => {
-    const body: Record<string, string> = { session_id: sessionId };
-    if (role) body.role = role;
-    if (schoolId) body.school_id = schoolId;
-    const result = await aapi.apiCall(Action.AUTH_GOOGLE_CALLBACK, body);
+    const result = await aapi.apiCall(Action.AUTH_GOOGLE_CALLBACK, {
+      session_id: sessionId,
+      role,
+      school_id: schoolId,
+    });
     await saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 

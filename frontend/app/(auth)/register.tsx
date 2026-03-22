@@ -10,7 +10,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { GraduationCap, User, Mail, Lock, ChevronDown } from 'lucide-react-native';
 import { usePublicPageFetch, PageURI } from '../../utils/AAPI';
 
-const ROLES = ['student', 'parent', 'teacher', 'admin'];
+const ROLES = ['student', 'parent', 'teacher', 'admin'] as const;
 
 export default function Register() {
   const { colors, spacing, radius } = useTheme();
@@ -20,7 +20,7 @@ export default function Register() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('student');
+  const [role, setRole] = useState<'student' | 'parent' | 'teacher' | 'admin'>('student');
   const [schoolId, setSchoolId] = useState('');
   const [loading, setLoading] = useState(false);
   const [showRoles, setShowRoles] = useState(false);

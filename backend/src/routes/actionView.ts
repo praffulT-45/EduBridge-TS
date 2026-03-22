@@ -8,7 +8,7 @@ import { generateReport } from '../mentor/reportGenerator';
 import { markNudgeRead, generateNudgesForStudent } from '../mentor/nudgeEngine';
 import { updateStudentInterests, recordFeedInteraction } from '../feed/feedEngine';
 import { generateFeedItems } from '../feed/feedGenerator';
-import type { ResponseWrapper, ActionPageResponse, ActionPageRequest, SessionResponse } from '@edubridge/aapi-models';
+import type { ResponseWrapper, ActionPageResponse, ActionPageRequest, SessionResponse, ActionTypeValue } from '@edubridge/aapi-models';
 
 const router = Router();
 
@@ -45,7 +45,7 @@ function wrapActionError(statusCode: number, message: string): ResponseWrapper<A
 
 router.post('/action/view', optionalAuthMiddleware, async (req: Request, res: Response) => {
   const body = req.body as Partial<ActionPageRequest> & { action?: string };
-  const action = body.actionRequestContext?.type ?? body.action;
+  const action: ActionTypeValue | undefined = body.actionRequestContext?.type ?? (body.action as ActionTypeValue | undefined);
   const data = body.data ?? {};
   const user = (req as any).user;
 
@@ -65,7 +65,7 @@ router.post('/action/view', optionalAuthMiddleware, async (req: Request, res: Re
 // ACTION RESOLVERS
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function resolveAction(action: string, data: any, user: any) {
+async function resolveAction(action: ActionTypeValue, data: any, user: any) {
   switch (action) {
 
     // ─── Auth (public) ───────────────────────────────────────────────────
@@ -117,7 +117,8 @@ async function resolveAction(action: string, data: any, user: any) {
     }
 
     case 'auth/google_callback': {
-      const { credential, school_id: targetSchoolId } = data;
+      const { credential: rawCredential, session_id, school_id: targetSchoolId } = data;
+      const credential = rawCredential ?? session_id;
       if (!credential) throw new AppError(400, 'Google credential required');
 
       const parts = credential.split('.');

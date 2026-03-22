@@ -79,20 +79,22 @@ export interface PageData {
 // Action View
 // ═════════════════════════════════════════════════════════════════════════════
 
-export interface ActionPageRequest {
-  actionRequestContext: ActionRequestContext;
-  data?: Record<string, unknown>;
+import type { ActionTypeValue, ActionRequestOf, ActionResponseOf } from './actions';
+
+export interface ActionRequestContext<A extends ActionTypeValue = ActionTypeValue> {
+  type: A;
 }
 
-export interface ActionRequestContext {
-  type: string;
+export interface ActionPageRequest<A extends ActionTypeValue = ActionTypeValue> {
+  actionRequestContext: ActionRequestContext<A>;
+  data?: A extends keyof import('./actions').ActionMap ? ActionRequestOf<A> : Record<string, unknown>;
 }
 
-export interface ActionPageResponse {
+export interface ActionPageResponse<A extends ActionTypeValue = ActionTypeValue> {
   actionSuccess: boolean;
   errorMessage?: string;
   pageResponse?: PageResponse;
-  data?: unknown;
+  data?: A extends keyof import('./actions').ActionMap ? ActionResponseOf<A> : unknown;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -135,3 +137,9 @@ export interface SchoolProfile {
   short_name?: string;
   logo_url?: string;
 }
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Re-export action types so consumers only need `@edubridge/aapi-models`
+// ═════════════════════════════════════════════════════════════════════════════
+
+export * from './actions';

@@ -17,7 +17,11 @@ import type {
   PageResponse,
   ActionPageResponse,
   UserStateApiResponse,
+  ActionTypeValue,
+  ActionResponseOf,
+  ActionRequestOf,
 } from '@edubridge/aapi-models';
+import { ActionType } from '@edubridge/aapi-models';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -200,8 +204,11 @@ class EduBridgeAPI {
 
   // ─── Action View ──────────────────────────────────────────────────────
 
-  async apiCall<T = any>(action: string, data?: Record<string, any>): Promise<ActionViewResult<T>> {
-    const raw = await this.request<ResponseWrapper<ActionPageResponse>>(
+  async apiCall<A extends ActionTypeValue>(
+    action: A,
+    data?: ActionRequestOf<A>,
+  ): Promise<ActionViewResult<ActionResponseOf<A>>> {
+    const raw = await this.request<ResponseWrapper<ActionPageResponse<A>>>(
       '/api/action/view',
       { actionRequestContext: { type: action }, data },
       { callType: APICallType.ACTION },
@@ -213,7 +220,7 @@ class EduBridgeAPI {
         APICallType.ACTION,
       );
     }
-    return { data: raw.RESPONSE.data as T };
+    return { data: raw.RESPONSE.data as ActionResponseOf<A> };
   }
 
   // ─── User State ───────────────────────────────────────────────────────
@@ -462,8 +469,8 @@ export function usePublicPageFetch<T = any>(uri: string, params?: Record<string,
 // ─── useActionHandler ─────────────────────────────────────────────────────────
 
 export interface ActionState {
-  action: string | null;
-  data: Record<string, any> | undefined;
+  action: ActionTypeValue | null;
+  data: unknown;
   status: 'idle' | 'loading' | 'success' | 'error';
 }
 
@@ -473,7 +480,8 @@ export interface ActionState {
  *
  * Usage:
  *   const { execute, retry, loading, error, actionState } = useActionHandler();
- *   await execute(Action.GOAL_CREATE, { title: 'Learn TypeScript' });
+ *   const goal = await execute(ActionType.GOAL_CREATE, { student_id: '...', title: '...' });
+ *   //    ^^^^ typed as GoalDoc
  */
 export function useActionHandler() {
   const [loading, setLoading] = useState(false);
@@ -484,20 +492,19 @@ export function useActionHandler() {
     status: 'idle',
   });
 
-  // Track last call for retry()
-  const lastCallRef = useRef<{ action: string; data?: Record<string, any> } | null>(null);
+  const lastCallRef = useRef<{ action: ActionTypeValue; data?: unknown } | null>(null);
 
-  const execute = useCallback(async <T = any>(
-    action: string,
-    data?: Record<string, any>,
-  ): Promise<T> => {
+  const execute = useCallback(async <A extends ActionTypeValue>(
+    action: A,
+    data?: ActionRequestOf<A>,
+  ): Promise<ActionResponseOf<A>> => {
     lastCallRef.current = { action, data };
     setLoading(true);
     setError(null);
     setActionState({ action, data, status: 'loading' });
 
     try {
-      const result = await aapi.apiCall<T>(action, data);
+      const result = await aapi.apiCall(action, data);
       setActionState({ action, data, status: 'success' });
       return result.data;
     } catch (err: any) {
@@ -510,10 +517,10 @@ export function useActionHandler() {
     }
   }, []);
 
-  /** Re-run the previous execute call. No-op if there has been no prior call. */
-  const retry = useCallback(async <T = any>(): Promise<T | undefined> => {
+  const retry = useCallback(async (): Promise<unknown> => {
     if (!lastCallRef.current) return undefined;
-    return execute<T>(lastCallRef.current.action, lastCallRef.current.data);
+    const { action, data } = lastCallRef.current;
+    return execute(action as any, data as any);
   }, [execute]);
 
   return { execute, retry, loading, error, actionState };
@@ -523,10 +530,7 @@ export function useActionHandler() {
  * @deprecated Use `useActionHandler` instead.
  * Kept as a thin alias so existing callers continue to compile while screens are migrated.
  */
-export function useApiCall() {
-  const { execute, loading, error } = useActionHandler();
-  return { execute, loading, error };
-}
+export const useApiCall = useActionHandler;
 
 // ─── useUserState ─────────────────────────────────────────────────────────────
 
@@ -598,53 +602,8 @@ export const PageURI = {
   SCHOOLS: 'schools',
 } as const;
 
-export const Action = {
-  AUTH_LOGIN: 'auth/login',
-  AUTH_REGISTER: 'auth/register',
-  AUTH_GOOGLE_CALLBACK: 'auth/google_callback',
-
-  GRADE_CREATE: 'grade/create',
-  GRADE_UPDATE: 'grade/update',
-  GRADE_DELETE: 'grade/delete',
-
-  ATTENDANCE_MARK: 'attendance/mark',
-  ATTENDANCE_MARK_BULK: 'attendance/mark_bulk',
-
-  GOAL_CREATE: 'goal/create',
-  GOAL_UPDATE: 'goal/update',
-  GOAL_UPDATE_PROGRESS: 'goal/update_progress',
-  GOAL_DELETE: 'goal/delete',
-
-  SLOT_CREATE: 'slot/create',
-  SLOT_UPDATE: 'slot/update',
-  SLOT_DELETE: 'slot/delete',
-
-  BOOKING_CREATE: 'booking/create',
-  BOOKING_CANCEL: 'booking/cancel',
-
-  ANNOUNCEMENT_CREATE: 'announcement/create',
-  ANNOUNCEMENT_UPDATE: 'announcement/update',
-  ANNOUNCEMENT_DELETE: 'announcement/delete',
-
-  ACTIVITY_CREATE: 'activity/create',
-  ACTIVITY_UPDATE: 'activity/update',
-  ACTIVITY_DELETE: 'activity/delete',
-  ACTIVITY_RSVP: 'activity/rsvp',
-
-  USER_CREATE: 'user/create',
-  USER_UPDATE: 'user/update',
-  USER_DELETE: 'user/delete',
-
-  MENTOR_CHAT_NEW_SESSION: 'mentor/chat/new_session',
-  MENTOR_CHAT_SEND: 'mentor/chat/send',
-  MENTOR_REPORT_GENERATE: 'mentor/report/generate',
-  MENTOR_NUDGE_READ: 'mentor/nudge/read',
-  MENTOR_NUDGE_GENERATE: 'mentor/nudge/generate',
-
-  STUDENT_INTERESTS_UPDATE: 'student/interests/update',
-  FEED_INTERACT: 'feed/interact',
-  FEED_GENERATE: 'feed/generate',
-
-  DATA_SEED: 'data/seed',
-  DATA_RESET: 'data/reset',
-} as const;
+/**
+ * @deprecated Use `ActionType` from `@edubridge/aapi-models` directly.
+ * Kept as a re-export alias for backward compatibility.
+ */
+export const Action = ActionType;
