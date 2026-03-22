@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
+import { usePageFetch, useActionHandler, RefreshType, PageURI, Action } from '../../utils/AAPI';
 import {
   Brain, Users, AlertTriangle, TrendingUp, ChevronRight,
   ArrowLeft, BarChart3, Sparkles, Shield,
@@ -43,7 +43,7 @@ function OverviewView({ colors, s, onSelectStudent }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
 
-  const onRefresh = async () => { setRefreshing(true); await refetch(); setRefreshing(false); };
+  const onRefresh = async () => { setRefreshing(true); await refetch(RefreshType.HARD_REFRESH); setRefreshing(false); };
 
   if (loading) return <View style={s.center}><ActivityIndicator color={colors.brand_primary} size="large" /><Text style={[s.loadText, { color: colors.text_tertiary }]}>Analyzing students...</Text></View>;
 
@@ -126,7 +126,7 @@ function OverviewView({ colors, s, onSelectStudent }: any) {
 
 function StudentDetailView({ studentId, colors, spacing, s, onBack }: any) {
   const { data, loading, refetch } = usePageFetch(PageURI.TEACHER_MENTOR_STUDENT, { student_id: studentId });
-  const { execute, loading: generating } = useApiCall();
+  const { execute, loading: generating } = useActionHandler();
 
   const generateReport = async () => {
     try {

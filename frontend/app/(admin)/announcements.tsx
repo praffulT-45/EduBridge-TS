@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import AnnouncementCard from '../../components/AnnouncementCard';
 import { Plus, X } from 'lucide-react-native';
 
@@ -12,19 +11,13 @@ const CATEGORIES = ['general', 'academic', 'fee', 'event', 'transport'];
 
 export default function AdminAnnouncements() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [announcements, setAnnouncements] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: annData, loading, refetch } = usePageFetch<any>(PageURI.ADMIN_ANNOUNCEMENTS);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ title: '', content: '', priority: 'normal', category: 'general' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = () => {
-    setLoading(true);
-    api.get('/api/announcements', token!).then(setAnnouncements).catch(() => {}).finally(() => setLoading(false));
-  };
+  const announcements: any[] = annData?.announcements ?? annData ?? [];
 
   const createAnnouncement = async () => {
     if (!form.title.trim() || !form.content.trim()) {
@@ -33,10 +26,10 @@ export default function AdminAnnouncements() {
     }
     setSaving(true);
     try {
-      await api.post('/api/announcements', form, token!);
+      await execute(Action.ANNOUNCEMENT_CREATE, form);
       setShowModal(false);
       setForm({ title: '', content: '', priority: 'normal', category: 'general' });
-      loadData();
+      refetch();
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {
@@ -48,8 +41,8 @@ export default function AdminAnnouncements() {
     Alert.alert('Delete', 'Delete this announcement?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
-        await api.del(`/api/announcements/${annId}`, token!).catch(() => {});
-        loadData();
+        await execute(Action.ANNOUNCEMENT_DELETE, { ann_id: annId }).catch(() => {});
+        refetch();
       }},
     ]);
   };

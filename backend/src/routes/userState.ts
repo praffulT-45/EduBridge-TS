@@ -2,27 +2,32 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../auth';
 import { col } from '../db';
 import { clean } from '../utils';
+import type { ResponseWrapper, UserStateApiResponse, UserStateRequest, SessionResponse } from '@edubridge/aapi-models';
 
 const router = Router();
 
-/**
- * Returns the current user's session state: user profile, school info, and role-specific metadata.
- * Called on app launch to restore/validate the session.
- */
+function buildSession(user: any): SessionResponse {
+  return {
+    userId: user.user_id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    schoolId: user.school_id,
+    isLoggedIn: true,
+    ts: Date.now(),
+  };
+}
+
 router.post('/user/state', authMiddleware, async (req: Request, res: Response) => {
+  const _body = req.body as UserStateRequest;
   const user = (req as any).user;
 
   try {
     const school = await col('schools').findOne({ school_id: user.school_id });
     const { _id, password_hash, ...userData } = user;
 
-    const state: any = {
-      user: userData,
-      school: clean(school),
-      authenticated: true,
-    };
+    const badges: Record<string, number> = {};
 
-    // Role-specific summary counts for app chrome (badges, indicators)
     switch (user.role) {
       case 'student': {
         const [activeGoals, unreadAnn, unreadNudges, chatSessions] = await Promise.all([
@@ -31,7 +36,7 @@ router.post('/user/state', authMiddleware, async (req: Request, res: Response) =
           col('mentor_nudges').countDocuments({ student_id: user.user_id, is_read: false }),
           col('mentor_chat_sessions').countDocuments({ student_id: user.user_id }),
         ]);
-        state.badges = { active_goals: activeGoals, announcements: unreadAnn, unread_nudges: unreadNudges, chat_sessions: chatSessions };
+        Object.assign(badges, { active_goals: activeGoals, announcements: unreadAnn, unread_nudges: unreadNudges, chat_sessions: chatSessions });
         break;
       }
       case 'teacher': {
@@ -39,30 +44,45 @@ router.post('/user/state', authMiddleware, async (req: Request, res: Response) =
         const pendingAtt = await col('users').countDocuments({ school_id: user.school_id, role: 'student' });
         const markedAtt = await col('attendance').countDocuments({ school_id: user.school_id, date: today });
         const upcomingBookings = await col('bookings').countDocuments({ teacher_id: user.user_id, status: 'confirmed' });
-        state.badges = {
-          attendance_pending: Math.max(0, pendingAtt - markedAtt),
-          upcoming_meetings: upcomingBookings,
-        };
+        Object.assign(badges, { attendance_pending: Math.max(0, pendingAtt - markedAtt), upcoming_meetings: upcomingBookings });
         break;
       }
       case 'parent': {
         const children = await col('users').countDocuments({ parent_id: user.user_id, role: 'student' });
         const upcomingBookings = await col('bookings').countDocuments({ parent_id: user.user_id, status: 'confirmed' });
-        state.badges = { children, upcoming_meetings: upcomingBookings };
+        Object.assign(badges, { children, upcoming_meetings: upcomingBookings });
         break;
       }
       case 'admin': {
         const totalUsers = await col('users').countDocuments({ school_id: user.school_id });
         const upcomingActivities = await col('activities').countDocuments({ school_id: user.school_id });
-        state.badges = { total_users: totalUsers, upcoming_activities: upcomingActivities };
+        Object.assign(badges, { total_users: totalUsers, upcoming_activities: upcomingActivities });
         break;
       }
     }
 
-    res.json(state);
+    const response: UserStateApiResponse = {
+      user: userData,
+      school: clean(school) as any,
+      badges,
+      meta: { authenticated: true },
+      ttl: 60_000,
+    };
+
+    const wrapper: ResponseWrapper<UserStateApiResponse> = {
+      RESPONSE: response,
+      SESSION: buildSession(user),
+      STATUS_CODE: 200,
+    };
+
+    res.json(wrapper);
   } catch (err) {
     console.error('User state error:', err);
-    res.status(500).json({ detail: 'Failed to fetch user state' });
+    const errorWrapper: ResponseWrapper<UserStateApiResponse> = {
+      STATUS_CODE: 500,
+      ERROR_MESSAGE: 'Failed to fetch user state',
+    };
+    res.status(500).json(errorWrapper);
   }
 });
 

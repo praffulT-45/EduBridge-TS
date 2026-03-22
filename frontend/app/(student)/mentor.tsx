@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
+import { usePageFetch, useActionHandler, RefreshType, PageURI, Action } from '../../utils/AAPI';
 import {
   MessageCircle, Send, Plus, ArrowLeft, Brain, TrendingUp, Target,
   AlertTriangle, ChevronRight, Sparkles, BarChart3, Award,
@@ -47,11 +47,11 @@ export default function MentorScreen() {
 
 function DashboardView({ colors, spacing, s, onOpenChat }: any) {
   const { data, loading, refetch } = usePageFetch(PageURI.STUDENT_MENTOR_DASHBOARD);
-  const { execute } = useApiCall();
+  const { execute } = useActionHandler();
   const [refreshing, setRefreshing] = useState(false);
   const [generatingReport, setGeneratingReport] = useState(false);
 
-  const onRefresh = async () => { setRefreshing(true); await refetch(); setRefreshing(false); };
+  const onRefresh = async () => { setRefreshing(true); await refetch(RefreshType.HARD_REFRESH); setRefreshing(false); };
 
   const generateReport = async () => {
     setGeneratingReport(true);
@@ -223,7 +223,7 @@ function DashboardView({ colors, spacing, s, onOpenChat }: any) {
 
 function ChatListView({ colors, spacing, s, onBack, onOpenSession }: any) {
   const { data, loading } = usePageFetch(PageURI.STUDENT_MENTOR_CHAT);
-  const { execute } = useApiCall();
+  const { execute } = useActionHandler();
 
   const createNew = async () => {
     try {
@@ -280,7 +280,7 @@ function ChatListView({ colors, spacing, s, onBack, onOpenSession }: any) {
 
 function ChatView({ sessionId, colors, spacing, s, onBack }: any) {
   const { data, loading } = usePageFetch(PageURI.STUDENT_MENTOR_CHAT_MESSAGES, { session_id: sessionId });
-  const { execute, loading: sending } = useApiCall();
+  const { execute, loading: sending } = useActionHandler();
   const [messages, setMessages] = useState<any[]>([]);
   const [input, setInput] = useState('');
   const scrollRef = useRef<ScrollView>(null);

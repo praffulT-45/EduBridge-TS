@@ -1,0 +1,137 @@
+/**
+ * @edubridge/aapi-models
+ *
+ * Shared request / response contracts consumed by both the Express
+ * backend and the React-Native (Expo) frontend.
+ *
+ * Mirrors the sm-karza-ui / sm-aapi-models contract
+ * (ResponseWrapper, PageRequest/Response, ActionPageRequest/Response,
+ *  UserStateRequest/Response, SessionResponse) adapted for
+ *  EduBridge's education domain.
+ */
+
+// ═════════════════════════════════════════════════════════════════════════════
+// ResponseWrapper — top-level envelope for every API response
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface ResponseWrapper<T> {
+  RESPONSE?: T;
+  SESSION?: SessionResponse;
+  STATUS_CODE: number;
+  ERROR_MESSAGE?: string;
+  'REQUEST-ID'?: string;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SessionResponse — lightweight session info returned with every response
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface SessionResponse {
+  userId?: string;
+  name?: string;
+  email?: string;
+  role?: string;
+  schoolId?: string;
+  isLoggedIn: boolean;
+  ts: number;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Page Fetch
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface PageRequest {
+  pageUri: string;
+  pageContext?: PageContext;
+  requestContext?: RequestContext;
+  /** EduBridge-specific: additional per-page query parameters */
+  params?: Record<string, unknown>;
+}
+
+export interface PageContext {
+  paginatedFetch?: boolean;
+  pageNumber?: number;
+  slotContextMap?: Record<string, unknown>;
+}
+
+export interface RequestContext {
+  type?: string;
+}
+
+export interface PageResponse {
+  pageMeta?: PageMeta;
+  pageData?: PageData;
+}
+
+export interface PageMeta {
+  pageUri: string;
+  requestId?: string;
+}
+
+export interface PageData {
+  pageTTL: number;
+  hardTTL: number;
+  backTTL: number;
+  [key: string]: unknown;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// Action View
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface ActionPageRequest {
+  actionRequestContext: ActionRequestContext;
+  data?: Record<string, unknown>;
+}
+
+export interface ActionRequestContext {
+  type: string;
+}
+
+export interface ActionPageResponse {
+  actionSuccess: boolean;
+  errorMessage?: string;
+  pageResponse?: PageResponse;
+  data?: unknown;
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// User State
+// ═════════════════════════════════════════════════════════════════════════════
+
+export interface UserStateRequest {
+  appEntryRequestContext?: AppEntryRequestContext;
+}
+
+export interface AppEntryRequestContext {
+  appEntryRequestType: string;
+  entryRequestURL?: string;
+}
+
+export interface UserStateApiResponse {
+  user: UserProfile;
+  school: SchoolProfile;
+  badges?: Record<string, number>;
+  meta?: Record<string, unknown>;
+  ttl?: number;
+}
+
+export interface UserProfile {
+  user_id: string;
+  email: string;
+  name: string;
+  role: 'student' | 'parent' | 'teacher' | 'admin';
+  school_id: string;
+  picture?: string;
+  subject?: string;
+  parent_id?: string;
+}
+
+export interface SchoolProfile {
+  school_id: string;
+  name: string;
+  brand_primary: string;
+  brand_secondary: string;
+  short_name?: string;
+  logo_url?: string;
+}

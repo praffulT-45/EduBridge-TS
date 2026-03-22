@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Alert
@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { GraduationCap, User, Mail, Lock, ChevronDown } from 'lucide-react-native';
-import * as api from '../../utils/api';
+import { usePublicPageFetch, PageURI } from '../../utils/AAPI';
 
 const ROLES = ['student', 'parent', 'teacher', 'admin'];
 
@@ -22,16 +22,14 @@ export default function Register() {
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('student');
   const [schoolId, setSchoolId] = useState('');
-  const [schools, setSchools] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showRoles, setShowRoles] = useState(false);
   const [showSchools, setShowSchools] = useState(false);
 
-  const s = styles(colors, spacing, radius);
+  const { data: schoolsRaw } = usePublicPageFetch<any>(PageURI.SCHOOLS);
+  const schools: any[] = schoolsRaw?.schools ?? schoolsRaw ?? [];
 
-  useEffect(() => {
-    api.get('/api/schools').then(setSchools).catch(() => {});
-  }, []);
+  const s = styles(colors, spacing, radius);
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password.trim() || !schoolId) {

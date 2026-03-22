@@ -3,7 +3,8 @@
   "compilerOptions": {
     // --- Path aliases ---
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@edubridge/aapi-models": ["../libs/aapi-models/index.ts"]
     },
 
     // --- Strictness ---
@@ -37,7 +38,8 @@
     "**/*.ts",
     "**/*.tsx",
     ".expo/types/**/*.ts",
-    "expo-env.d.ts"
+    "expo-env.d.ts",
+    "../libs/aapi-models/**/*.ts"
   ],
   "exclude": [
     "node_modules",

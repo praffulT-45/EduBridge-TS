@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { GraduationCap, Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
-import * as api from '../../utils/api';
+import { aapi, Action } from '../../utils/AAPI';
 
 export default function Login() {
   const { colors, spacing, radius } = useTheme();
@@ -47,7 +47,7 @@ export default function Login() {
   const handleSeedData = async () => {
     setSeeding(true);
     try {
-      await api.post('/api/seed', {});
+      await aapi.apiCall(Action.DATA_SEED);
       Alert.alert('Demo Data Ready!', `Accounts created:\n\nStudent: alex@riverside.edu\nParent: robert@riverside.edu\nTeacher: emily@riverside.edu\nAdmin: sarah@riverside.edu\n\nPassword for all: pass123`);
     } catch (e: any) {
       Alert.alert('Info', e.message || 'Seeding failed');

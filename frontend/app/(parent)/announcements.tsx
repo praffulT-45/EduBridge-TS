@@ -1,23 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, ActivityIndicator, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, PageURI } from '../../utils/AAPI';
 import AnnouncementCard from '../../components/AnnouncementCard';
 import { Search } from 'lucide-react-native';
 
 export default function ParentAnnouncements() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [announcements, setAnnouncements] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: annData, loading } = usePageFetch<any>(PageURI.PARENT_ANNOUNCEMENTS);
+  const announcements: any[] = annData?.announcements ?? annData ?? [];
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    api.get('/api/announcements', token!).then(setAnnouncements).catch(() => {}).finally(() => setLoading(false));
-  }, []);
 
   const FILTERS = ['all', 'academic', 'fee', 'event', 'transport', 'general'];
   const filtered = announcements.filter((a) => {

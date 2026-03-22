@@ -1,8 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from './ThemeContext';
-import * as api from '../utils/api';
-import { aapi } from '../utils/AAPI';
+import { aapi, Action } from '../utils/AAPI';
 
 export interface User {
   user_id: string;
@@ -89,21 +88,21 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   };
 
   const login = async (email: string, password: string) => {
-    const data = await api.post('/api/auth/login', { email, password });
-    await saveAuth(data.access_token, data.user, data.school);
+    const result = await aapi.apiCall(Action.AUTH_LOGIN, { email, password });
+    await saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
   const register = async (form: RegisterData) => {
-    const data = await api.post('/api/auth/register', form);
-    await saveAuth(data.access_token, data.user, data.school);
+    const result = await aapi.apiCall(Action.AUTH_REGISTER, form);
+    await saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
   const googleLogin = async (sessionId: string, role?: string, schoolId?: string) => {
     const body: Record<string, string> = { session_id: sessionId };
     if (role) body.role = role;
     if (schoolId) body.school_id = schoolId;
-    const data = await api.post('/api/auth/google/callback', body);
-    await saveAuth(data.access_token, data.user, data.school);
+    const result = await aapi.apiCall(Action.AUTH_GOOGLE_CALLBACK, body);
+    await saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
   const logout = async () => {

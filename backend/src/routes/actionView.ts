@@ -8,22 +8,56 @@ import { generateReport } from '../mentor/reportGenerator';
 import { markNudgeRead, generateNudgesForStudent } from '../mentor/nudgeEngine';
 import { updateStudentInterests, recordFeedInteraction } from '../feed/feedEngine';
 import { generateFeedItems } from '../feed/feedGenerator';
+import type { ResponseWrapper, ActionPageResponse, ActionPageRequest, SessionResponse } from '@edubridge/aapi-models';
 
 const router = Router();
 
+// ─── Envelope helpers ────────────────────────────────────────────────────────
+
+function buildSession(user: any): SessionResponse | undefined {
+  if (!user) return undefined;
+  return {
+    userId: user.user_id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    schoolId: user.school_id,
+    isLoggedIn: true,
+    ts: Date.now(),
+  };
+}
+
+function wrapAction(result: any, user?: any): ResponseWrapper<ActionPageResponse> {
+  return {
+    RESPONSE: { actionSuccess: true, data: result.data ?? result },
+    SESSION: buildSession(user),
+    STATUS_CODE: 200,
+  };
+}
+
+function wrapActionError(statusCode: number, message: string): ResponseWrapper<ActionPageResponse> {
+  return {
+    RESPONSE: { actionSuccess: false, errorMessage: message },
+    STATUS_CODE: statusCode,
+    ERROR_MESSAGE: message,
+  };
+}
+
 router.post('/action/view', optionalAuthMiddleware, async (req: Request, res: Response) => {
-  const { action, data = {} } = req.body;
+  const body = req.body as Partial<ActionPageRequest> & { action?: string };
+  const action = body.actionRequestContext?.type ?? body.action;
+  const data = body.data ?? {};
   const user = (req as any).user;
 
-  if (!action) return res.status(400).json({ detail: 'action is required' });
+  if (!action) return res.status(400).json(wrapActionError(400, 'action is required'));
 
   try {
     const result = await resolveAction(action, data, user);
-    res.json({ action, status: 'success', ...result });
+    res.json(wrapAction(result, user));
   } catch (err: any) {
-    if (err instanceof AppError) return res.status(err.statusCode).json({ detail: err.message });
+    if (err instanceof AppError) return res.status(err.statusCode).json(wrapActionError(err.statusCode, err.message));
     console.error(`Action error [${action}]:`, err);
-    res.status(500).json({ detail: 'Action failed' });
+    res.status(500).json(wrapActionError(500, 'Action failed'));
   }
 });
 

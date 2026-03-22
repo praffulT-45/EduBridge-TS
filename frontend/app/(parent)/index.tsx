@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, RefreshType, PageURI } from '../../utils/AAPI';
 import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
 import ProgressBar from '../../components/ProgressBar';
@@ -11,23 +11,18 @@ import { BookOpen, User, Target, Calendar } from 'lucide-react-native';
 
 export default function ParentDashboard() {
   const { colors, spacing, radius } = useTheme();
-  const { user, school, token } = useAuth();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [refresh, setRefresh] = useState(false);
+  const { user, school } = useAuth();
+  const { data, loading, refetch } = usePageFetch<any>(PageURI.PARENT_DASHBOARD);
+  const [refresh, setRefresh] = React.useState(false);
 
-  const load = async () => {
-    try {
-      const d = await api.get('/api/dashboard/parent', token!);
-      setData(d);
-    } catch {}
-    setLoading(false);
+  const handleRefresh = async () => {
+    setRefresh(true);
+    await refetch(RefreshType.HARD_REFRESH);
     setRefresh(false);
   };
 
-  useEffect(() => { load(); }, []);
   const s = makeStyles(colors, spacing, radius);
-  const gradeColor = (s: number) => s >= 80 ? colors.success : s >= 65 ? colors.warning : colors.error;
+  const gradeColor = (score: number) => score >= 80 ? colors.success : score >= 65 ? colors.warning : colors.error;
 
   if (loading) return (
     <SafeAreaView style={s.safe}><View style={s.center}><Text style={[s.loadText, { color: colors.text_tertiary }]}>Loading...</Text></View></SafeAreaView>
@@ -39,7 +34,7 @@ export default function ParentDashboard() {
 
   return (
     <SafeAreaView style={s.safe}>
-      <ScrollView contentContainerStyle={s.scroll} refreshControl={<RefreshControl refreshing={refresh} onRefresh={() => { setRefresh(true); load(); }} tintColor={colors.brand_primary} />}>
+      <ScrollView contentContainerStyle={s.scroll} refreshControl={<RefreshControl refreshing={refresh} onRefresh={handleRefresh} tintColor={colors.brand_primary} />}>
         {/* Hero */}
         <View style={[s.hero, { backgroundColor: colors.brand_primary }]}>
           <Text style={[s.heroGreeting, { color: colors.brand_contrast + 'CC' }]}>Parent Portal 👨‍👩‍👧</Text>

@@ -1,28 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, TextInput, ActivityIndicator, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import { Calendar, Plus, X, Clock } from 'lucide-react-native';
 
 export default function TeacherSchedule() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [slots, setSlots] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: scheduleData, loading, refetch } = usePageFetch<any>(PageURI.TEACHER_SCHEDULE);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ date: '', start_time: '14:00', end_time: '15:00', notes: '' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadSlots(); }, []);
-
-  const loadSlots = async () => {
-    setLoading(true);
-    const data = await api.get('/api/schedule/slots', token!).catch(() => []);
-    setSlots(data);
-    setLoading(false);
-  };
+  const slots: any[] = scheduleData?.slots || [];
 
   const createSlot = async () => {
     if (!form.date || !form.start_time || !form.end_time) {
@@ -31,10 +22,10 @@ export default function TeacherSchedule() {
     }
     setSaving(true);
     try {
-      await api.post('/api/schedule/slots', form, token!);
+      await execute(Action.SLOT_CREATE, form);
       setShowModal(false);
       setForm({ date: '', start_time: '14:00', end_time: '15:00', notes: '' });
-      loadSlots();
+      refetch();
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {

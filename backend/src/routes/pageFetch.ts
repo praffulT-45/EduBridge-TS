@@ -6,38 +6,97 @@ import { listChatSessions, getSessionMessages } from '../mentor/chatEngine';
 import { analyzeStudent, analyzeAllStudents } from '../mentor/analyticsEngine';
 import { getUnreadNudges } from '../mentor/nudgeEngine';
 import { getPersonalizedFeed, getStudentInterests } from '../feed/feedEngine';
+import type { ResponseWrapper, PageResponse, PageRequest, SessionResponse } from '@edubridge/aapi-models';
 
 const router = Router();
 
+// ─── TTL presets (ms) ────────────────────────────────────────────────────────
+
+interface TTLConfig { pageTTL: number; hardTTL: number; backTTL: number }
+
+const TTL_DASHBOARD: TTLConfig = { pageTTL: 30_000, hardTTL: 120_000, backTTL: 15_000 };
+const TTL_LIST:      TTLConfig = { pageTTL: 60_000, hardTTL: 300_000, backTTL: 30_000 };
+const TTL_STATIC:    TTLConfig = { pageTTL: 600_000, hardTTL: 3_600_000, backTTL: 300_000 };
+
+const PAGE_TTLS: Record<string, TTLConfig> = {
+  'student/dashboard': TTL_DASHBOARD,
+  'teacher/dashboard': TTL_DASHBOARD,
+  'parent/dashboard':  TTL_DASHBOARD,
+  'admin/dashboard':   TTL_DASHBOARD,
+  'student/mentor/dashboard': TTL_DASHBOARD,
+  'teacher/mentor/overview':  TTL_DASHBOARD,
+  'schools': TTL_STATIC,
+};
+
+function ttlFor(uri: string): TTLConfig {
+  return PAGE_TTLS[uri] ?? TTL_LIST;
+}
+
+// ─── Envelope helpers ────────────────────────────────────────────────────────
+
+function buildSession(user: any): SessionResponse | undefined {
+  if (!user) return undefined;
+  return {
+    userId: user.user_id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    schoolId: user.school_id,
+    isLoggedIn: true,
+    ts: Date.now(),
+  };
+}
+
+function wrapPage(uri: string, domainData: Record<string, any>, user?: any): ResponseWrapper<PageResponse> {
+  const ttl = ttlFor(uri);
+  return {
+    RESPONSE: {
+      pageMeta: { pageUri: uri },
+      pageData: { pageTTL: ttl.pageTTL, hardTTL: ttl.hardTTL, backTTL: ttl.backTTL, ...domainData },
+    },
+    SESSION: buildSession(user),
+    STATUS_CODE: 200,
+  };
+}
+
+function wrapError(statusCode: number, message: string): ResponseWrapper<PageResponse> {
+  return { STATUS_CODE: statusCode, ERROR_MESSAGE: message };
+}
+
 // ─── Authenticated page fetch ────────────────────────────────────────────────
 router.post('/page/fetch', authMiddleware, async (req: Request, res: Response) => {
-  const { uri, params = {} } = req.body;
+  const body = req.body as Partial<PageRequest> & { uri?: string };
+  const uri = body.pageUri ?? body.uri;
+  const params = body.params ?? {};
   const user = (req as any).user;
 
-  if (!uri) return res.status(400).json({ detail: 'uri is required' });
+  if (!uri) return res.status(400).json(wrapError(400, 'pageUri is required'));
 
   try {
     const data = await resolvePageData(uri, user, params);
-    res.json({ uri, data });
+    res.json(wrapPage(uri, data, user));
   } catch (err: any) {
-    if (err instanceof AppError) return res.status(err.statusCode).json({ detail: err.message });
+    if (err instanceof AppError) return res.status(err.statusCode).json(wrapError(err.statusCode, err.message));
     console.error(`Page fetch error [${uri}]:`, err);
-    res.status(500).json({ detail: 'Failed to fetch page data' });
+    res.status(500).json(wrapError(500, 'Failed to fetch page data'));
   }
 });
 
 // ─── Public page fetch (no auth) ─────────────────────────────────────────────
 router.post('/page/fetch/public', async (req: Request, res: Response) => {
-  const { uri, params = {} } = req.body;
-  if (!uri) return res.status(400).json({ detail: 'uri is required' });
+  const body = req.body as Partial<PageRequest> & { uri?: string };
+  const uri = body.pageUri ?? body.uri;
+  const params = body.params ?? {};
+
+  if (!uri) return res.status(400).json(wrapError(400, 'pageUri is required'));
 
   try {
     const data = await resolvePublicPageData(uri, params);
-    res.json({ uri, data });
+    res.json(wrapPage(uri, data));
   } catch (err: any) {
-    if (err instanceof AppError) return res.status(err.statusCode).json({ detail: err.message });
+    if (err instanceof AppError) return res.status(err.statusCode).json(wrapError(err.statusCode, err.message));
     console.error(`Public page fetch error [${uri}]:`, err);
-    res.status(500).json({ detail: 'Failed to fetch page data' });
+    res.status(500).json(wrapError(500, 'Failed to fetch page data'));
   }
 });
 
@@ -218,13 +277,13 @@ async function resolvePageData(uri: string, user: any, params: Record<string, an
     case 'parent/schedule': {
       if (user.role !== 'parent') throw new AppError(403, 'Parent access only');
 
-      const [teachers, slots, bookings] = await Promise.all([
-        col('users').find({ school_id: user.school_id, role: 'teacher' }).project({ _id: 0, password_hash: 0 }).toArray(),
-        col('schedule_slots').find({ school_id: user.school_id }).sort({ date: 1 }).project({ _id: 0 }).toArray(),
+      const [children, slots, bookings] = await Promise.all([
+        col('users').find({ parent_id: user.user_id, role: 'student' }).project({ _id: 0, password_hash: 0 }).toArray(),
+        col('schedule_slots').find({ school_id: user.school_id, is_booked: false }).sort({ date: 1 }).project({ _id: 0 }).toArray(),
         col('bookings').find({ parent_id: user.user_id }).sort({ date: 1 }).project({ _id: 0 }).toArray(),
       ]);
 
-      return { teachers, slots, bookings };
+      return { children, slots, bookings };
     }
 
     case 'parent/announcements': {

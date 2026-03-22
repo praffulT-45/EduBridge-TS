@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, TextInput, ActivityIndicator, Modal, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import GoalCard from '../../components/GoalCard';
 import { Plus, X } from 'lucide-react-native';
 
@@ -11,26 +10,14 @@ const CATEGORIES = ['academic', 'behavioral', 'social'];
 
 export default function TeacherGoals() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [goals, setGoals] = useState<any[]>([]);
-  const [students, setStudents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: goalsData, loading, refetch } = usePageFetch<any>(PageURI.TEACHER_GOALS);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ student_id: '', title: '', description: '', target_date: '', category: 'academic' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = async () => {
-    setLoading(true);
-    const [g, s] = await Promise.all([
-      api.get('/api/goals', token!).catch(() => []),
-      api.get('/api/students', token!).catch(() => []),
-    ]);
-    setGoals(g);
-    setStudents(s);
-    setLoading(false);
-  };
+  const goals: any[] = goalsData?.goals || goalsData || [];
+  const students: any[] = goalsData?.students || [];
 
   const createGoal = async () => {
     if (!form.student_id || !form.title || !form.target_date) {
@@ -39,10 +26,10 @@ export default function TeacherGoals() {
     }
     setSaving(true);
     try {
-      await api.post('/api/goals', form, token!);
+      await execute(Action.GOAL_CREATE, form);
       setShowModal(false);
       setForm({ student_id: '', title: '', description: '', target_date: '', category: 'academic' });
-      loadData();
+      refetch();
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {

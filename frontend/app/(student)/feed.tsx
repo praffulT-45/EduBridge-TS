@@ -5,7 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
+import { usePageFetch, useActionHandler, RefreshType, PageURI, Action } from '../../utils/AAPI';
 import {
   Rss, Heart, Bookmark, X, ExternalLink, Tag,
   Lightbulb, BookOpen, Code, Palette, Dumbbell,
@@ -28,7 +28,7 @@ const CATEGORY_ICONS: Record<string, any> = {
 export default function FeedScreen() {
   const { colors, spacing, radius } = useTheme();
   const { data, loading, refetch } = usePageFetch(PageURI.STUDENT_FEED);
-  const { execute } = useApiCall();
+  const { execute } = useActionHandler();
   const [refreshing, setRefreshing] = useState(false);
   const [showPicker, setShowPicker] = useState(false);
   const [selectedInterests, setSelectedInterests] = useState<string[]>([]);
@@ -42,7 +42,7 @@ export default function FeedScreen() {
     }
   }, [data?.interests]);
 
-  const onRefresh = async () => { setRefreshing(true); await refetch(); setRefreshing(false); };
+  const onRefresh = async () => { setRefreshing(true); await refetch(RefreshType.HARD_REFRESH); setRefreshing(false); };
 
   const saveInterests = async () => {
     try {
