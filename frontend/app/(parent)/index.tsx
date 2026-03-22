@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -7,7 +7,7 @@ import * as api from '../../utils/api';
 import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
 import ProgressBar from '../../components/ProgressBar';
-import { BookOpen, UserCheck, Target, Calendar, User, ChevronRight } from 'lucide-react-native';
+import { BookOpen, User, Target, Calendar } from 'lucide-react-native';
 
 export default function ParentDashboard() {
   const { colors, spacing, radius } = useTheme();

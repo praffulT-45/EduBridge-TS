@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
@@ -8,7 +8,7 @@ import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
 import GoalCard from '../../components/GoalCard';
 import ProgressBar from '../../components/ProgressBar';
-import { BookOpen, UserCheck, Target, Calendar, ChevronRight } from 'lucide-react-native';
+import { BookOpen, UserCheck, Target, Calendar } from 'lucide-react-native';
 
 export default function StudentDashboard() {
   const { colors, spacing, radius } = useTheme();
@@ -64,7 +64,7 @@ export default function StudentDashboard() {
         {data?.today_schedule?.length > 0 && (
           <View style={[s.section, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             <View style={s.sectionHeader}>
-              <Text style={[s.sectionTitle, { color: colors.text_primary }]}>Today's Schedule</Text>
+              <Text style={[s.sectionTitle, { color: colors.text_primary }]}>{"Today's Schedule"}</Text>
               <Calendar size={16} color={colors.text_tertiary} />
             </View>
             {data.today_schedule.slice(0, 4).map((item: any, i: number) => (

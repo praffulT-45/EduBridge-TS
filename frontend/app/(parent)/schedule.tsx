@@ -8,7 +8,7 @@ import { Calendar, Clock, X, CheckCircle } from 'lucide-react-native';
 
 export default function ParentSchedule() {
   const { colors, spacing, radius } = useTheme();
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [slots, setSlots] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
@@ -150,7 +150,7 @@ export default function ParentSchedule() {
                 </TouchableOpacity>
               </View>
               {selectedSlot && (
-                <View style={[s.slotPreview, { backgroundColor: colors.brand_primary + '18', borderRadius: 12, padding: 12, marginBottom: 16 }]}>
+                <View style={{ backgroundColor: colors.brand_primary + '18', borderRadius: 12, padding: 12, marginBottom: 16 }}>
                   <Text style={[s.slotPreviewText, { color: colors.brand_primary }]}>{selectedSlot.teacher_name} · {selectedSlot.date} {selectedSlot.start_time}–{selectedSlot.end_time}</Text>
                 </View>
               )}

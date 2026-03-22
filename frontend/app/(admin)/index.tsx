@@ -6,7 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import * as api from '../../utils/api';
 import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
-import { Users, Megaphone, Activity, Calendar, TrendingUp, ChevronRight } from 'lucide-react-native';
+import { Users, Megaphone, Activity, Calendar, TrendingUp } from 'lucide-react-native';
 
 export default function AdminDashboard() {
   const { colors, spacing, radius } = useTheme();

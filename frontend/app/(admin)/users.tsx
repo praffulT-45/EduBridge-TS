@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import * as api from '../../utils/api';
-import { Plus, X, ChevronDown, User, Edit3, Trash2, Users, Search } from 'lucide-react-native';
+import { Plus, X, Edit3, Trash2, Users, Search } from 'lucide-react-native';
 
 const ROLES = ['student', 'parent', 'teacher', 'admin'];
 

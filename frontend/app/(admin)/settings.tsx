@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useRouter } from 'expo-router';
-import { Moon, Sun, User, LogOut, GraduationCap, Palette, ChevronRight, Shield } from 'lucide-react-native';
+import { Moon, Sun, LogOut, GraduationCap, Palette } from 'lucide-react-native';
 
 const BRAND_PRESETS = [
   { name: 'Indigo', primary: '#4F46E5', secondary: '#818CF8' },

@@ -12,7 +12,7 @@ import * as api from '../../utils/api';
 
 export default function Login() {
   const { colors, spacing, radius } = useTheme();
-  const { login, user, isLoading: authLoading } = useAuth();
+  const { login, user } = useAuth();
   const router = useRouter();
 
   const [email, setEmail] = useState('');
@@ -47,7 +47,7 @@ export default function Login() {
   const handleSeedData = async () => {
     setSeeding(true);
     try {
-      const res = await api.post('/api/seed', {});
+      await api.post('/api/seed', {});
       Alert.alert('Demo Data Ready!', `Accounts created:\n\nStudent: alex@riverside.edu\nParent: robert@riverside.edu\nTeacher: emily@riverside.edu\nAdmin: sarah@riverside.edu\n\nPassword for all: pass123`);
     } catch (e: any) {
       Alert.alert('Info', e.message || 'Seeding failed');
@@ -141,7 +141,7 @@ export default function Login() {
 
           {/* Register link */}
           <TouchableOpacity testID="register-link" onPress={() => router.push('/(auth)/register' as any)} style={s.switchRow}>
-            <Text style={[s.switchText, { color: colors.text_secondary }]}>Don't have an account? </Text>
+            <Text style={[s.switchText, { color: colors.text_secondary }]}>{"Don't have an account? "}</Text>
             <Text style={[s.switchLink, { color: colors.brand_primary }]}>Register</Text>
           </TouchableOpacity>
 
@@ -170,7 +170,7 @@ export default function Login() {
   );
 }
 
-const styles = (colors: any, spacing: any, radius: any) => StyleSheet.create({
+const styles = (_colors: any, spacing: any, radius: any) => StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xl3 },
   header: { alignItems: 'center', paddingVertical: spacing.xl2 },

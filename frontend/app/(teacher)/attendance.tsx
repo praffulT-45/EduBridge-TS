@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
@@ -13,7 +13,7 @@ interface AttendancePageData {
 
 export default function TeacherAttendance() {
   const { colors, spacing, radius } = useTheme();
-  const { data: pageData, loading, refetch } = usePageFetch<AttendancePageData>(PageURI.TEACHER_ATTENDANCE);
+  const { data: pageData, loading } = usePageFetch<AttendancePageData>(PageURI.TEACHER_ATTENDANCE);
   const { execute, loading: saving } = useApiCall();
   const [attendance, setAttendance] = useState<Record<string, string>>({});
   const today = new Date().toISOString().split('T')[0];

@@ -8,7 +8,12 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "lint:strict": "eslint . --max-warnings 0",
+    "tsc": "tsc --noEmit",
+    "type-check": "tsc --noEmit --pretty",
+    "check": "yarn tsc && yarn lint"
   },
   "dependencies": {
     "@babel/runtime": "^7.20.6",

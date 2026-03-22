@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import * as api from '../../utils/api';
 import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
-import { Users, Target, Calendar, Megaphone, User, ChevronRight } from 'lucide-react-native';
+import { Users, User, Target, Calendar } from 'lucide-react-native';
 
 export default function TeacherDashboard() {
   const { colors, spacing, radius } = useTheme();
@@ -33,7 +33,6 @@ export default function TeacherDashboard() {
 
   const stats = data?.stats || {};
   const students = data?.students || [];
-  const goals = data?.recent_goals || [];
   const bookings = data?.upcoming_bookings || [];
   const announcements = data?.recent_announcements || [];
 

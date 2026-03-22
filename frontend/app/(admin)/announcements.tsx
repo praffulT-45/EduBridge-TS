@@ -5,7 +5,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import * as api from '../../utils/api';
 import AnnouncementCard from '../../components/AnnouncementCard';
-import { Plus, X, ChevronDown } from 'lucide-react-native';
+import { Plus, X } from 'lucide-react-native';
 
 const PRIORITIES = ['normal', 'high', 'urgent'];
 const CATEGORIES = ['general', 'academic', 'fee', 'event', 'transport'];

@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
   View, Text, ScrollView, StyleSheet, TouchableOpacity,
-  RefreshControl, ActivityIndicator, Alert, Linking, Modal, TextInput,
+  RefreshControl, ActivityIndicator, Alert, Linking, Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
 import {
   Rss, Heart, Bookmark, X, ExternalLink, Tag,
-  Lightbulb, BookOpen, Code, Palette, Dumbbell, ChevronRight,
+  Lightbulb, BookOpen, Code, Palette, Dumbbell,
 } from 'lucide-react-native';
 
 const INTEREST_OPTIONS = [
@@ -77,7 +77,7 @@ export default function FeedScreen() {
           <View style={[s.modalContent, { backgroundColor: colors.surface }]}>
             <Text style={[s.modalTitle, { color: colors.text_primary }]}>What are you interested in?</Text>
             <Text style={[s.modalSub, { color: colors.text_tertiary }]}>
-              Pick topics you enjoy — we'll personalize your feed
+              {"Pick topics you enjoy — we'll personalize your feed"}
             </Text>
             <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={s.tagsGrid}>
               {INTEREST_OPTIONS.map(interest => {

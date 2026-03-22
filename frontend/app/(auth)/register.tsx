@@ -148,7 +148,7 @@ export default function Register() {
   );
 }
 
-const styles = (colors: any, spacing: any, radius: any) => StyleSheet.create({
+const styles = (_colors: any, spacing: any, radius: any) => StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xl3 },
   header: { alignItems: 'center', paddingVertical: spacing.xl },

@@ -6,10 +6,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
-import ProgressBar from '../../components/ProgressBar';
 import {
   Brain, Users, AlertTriangle, TrendingUp, ChevronRight,
-  ArrowLeft, BarChart3, Target, Sparkles, Shield,
+  ArrowLeft, BarChart3, Sparkles, Shield,
 } from 'lucide-react-native';
 
 type ViewMode = 'overview' | 'student_detail';
@@ -39,7 +38,7 @@ export default function TeacherMentorScreen() {
   );
 }
 
-function OverviewView({ colors, spacing, radius, s, onSelectStudent }: any) {
+function OverviewView({ colors, s, onSelectStudent }: any) {
   const { data, loading, refetch } = usePageFetch(PageURI.TEACHER_MENTOR_OVERVIEW);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<'all' | 'high' | 'medium' | 'low'>('all');
@@ -125,7 +124,7 @@ function OverviewView({ colors, spacing, radius, s, onSelectStudent }: any) {
   );
 }
 
-function StudentDetailView({ studentId, colors, spacing, radius, s, onBack }: any) {
+function StudentDetailView({ studentId, colors, spacing, s, onBack }: any) {
   const { data, loading, refetch } = usePageFetch(PageURI.TEACHER_MENTOR_STUDENT, { student_id: studentId });
   const { execute, loading: generating } = useApiCall();
 

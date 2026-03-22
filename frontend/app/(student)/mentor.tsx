@@ -5,9 +5,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import { aapi, usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
-import ProgressBar from '../../components/ProgressBar';
+import { usePageFetch, useApiCall, PageURI, Action } from '../../utils/AAPI';
 import {
   MessageCircle, Send, Plus, ArrowLeft, Brain, TrendingUp, Target,
   AlertTriangle, ChevronRight, Sparkles, BarChart3, Award,
@@ -17,7 +15,6 @@ type ViewMode = 'dashboard' | 'chat_list' | 'chat';
 
 export default function MentorScreen() {
   const { colors, spacing, radius } = useTheme();
-  const { user } = useAuth();
   const [view, setView] = useState<ViewMode>('dashboard');
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const s = makeStyles(colors, spacing, radius);
@@ -48,7 +45,7 @@ export default function MentorScreen() {
   );
 }
 
-function DashboardView({ colors, spacing, radius, s, onOpenChat }: any) {
+function DashboardView({ colors, spacing, s, onOpenChat }: any) {
   const { data, loading, refetch } = usePageFetch(PageURI.STUDENT_MENTOR_DASHBOARD);
   const { execute } = useApiCall();
   const [refreshing, setRefreshing] = useState(false);
@@ -224,8 +221,8 @@ function DashboardView({ colors, spacing, radius, s, onOpenChat }: any) {
   );
 }
 
-function ChatListView({ colors, spacing, radius, s, onBack, onOpenSession }: any) {
-  const { data, loading, refetch } = usePageFetch(PageURI.STUDENT_MENTOR_CHAT);
+function ChatListView({ colors, spacing, s, onBack, onOpenSession }: any) {
+  const { data, loading } = usePageFetch(PageURI.STUDENT_MENTOR_CHAT);
   const { execute } = useApiCall();
 
   const createNew = async () => {
@@ -281,7 +278,7 @@ function ChatListView({ colors, spacing, radius, s, onBack, onOpenSession }: any
   );
 }
 
-function ChatView({ sessionId, colors, spacing, radius, s, onBack }: any) {
+function ChatView({ sessionId, colors, spacing, s, onBack }: any) {
   const { data, loading } = usePageFetch(PageURI.STUDENT_MENTOR_CHAT_MESSAGES, { session_id: sessionId });
   const { execute, loading: sending } = useApiCall();
   const [messages, setMessages] = useState<any[]>([]);
@@ -328,7 +325,7 @@ function ChatView({ sessionId, colors, spacing, radius, s, onBack }: any) {
           <View style={s.emptyState}>
             <Brain size={48} color={colors.text_tertiary} />
             <Text style={[s.emptyTitle, { color: colors.text_primary }]}>Hi there!</Text>
-            <Text style={[s.emptySub, { color: colors.text_tertiary }]}>I'm your AI mentor. Ask me about your studies, goals, or anything academic!</Text>
+            <Text style={[s.emptySub, { color: colors.text_tertiary }]}>{"I'm your AI mentor. Ask me about your studies, goals, or anything academic!"}</Text>
           </View>
         ) : (
           messages.map((msg: any) => (
