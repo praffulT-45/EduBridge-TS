@@ -1,4 +1,6 @@
 import { Stack } from 'expo-router';
+import { Provider as ReduxProvider } from 'react-redux';
+import { store } from '../store/store';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import { AuthProvider } from '../contexts/AuthContext';
 import { StatusBar } from 'expo-status-bar';
@@ -15,10 +17,12 @@ function Inner() {
 
 export default function RootLayout() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <Inner />
-      </AuthProvider>
-    </ThemeProvider>
+    <ReduxProvider store={store}>
+      <ThemeProvider>
+        <AuthProvider>
+          <Inner />
+        </AuthProvider>
+      </ThemeProvider>
+    </ReduxProvider>
   );
 }

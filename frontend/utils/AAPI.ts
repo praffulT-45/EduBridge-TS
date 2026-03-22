@@ -12,6 +12,16 @@
  */
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import type {
+  ResponseWrapper,
+  PageResponse,
+  ActionPageResponse,
+  UserStateApiResponse,
+  ActionTypeValue,
+  ActionResponseOf,
+  ActionRequestOf,
+} from '@edubridge/aapi-models';
+import { ActionType } from '@edubridge/aapi-models';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // TYPES
@@ -40,39 +50,26 @@ interface RequestConfig {
   callType?: APICallType;
 }
 
-interface PageFetchResponse<T = any> {
-  uri: string;
+/** Unwrapped page result after extracting data from the ResponseWrapper envelope */
+interface PageFetchResult<T = any> {
+  data: T;
+  pageTTL: number;
+  hardTTL: number;
+  backTTL: number;
+}
+
+/** Unwrapped action result after extracting data from the ResponseWrapper envelope */
+interface ActionViewResult<T = any> {
   data: T;
 }
 
-interface ActionViewResponse<T = any> {
-  action: string;
-  status: string;
-  data: T;
-}
+/** Re-export the model type for external consumers */
+export type { UserStateApiResponse };
 
-export interface UserState {
-  user: {
-    user_id: string;
-    email: string;
-    name: string;
-    role: 'student' | 'parent' | 'teacher' | 'admin';
-    school_id: string;
-    picture?: string;
-    subject?: string;
-    parent_id?: string;
-  };
-  school: {
-    school_id: string;
-    name: string;
-    brand_primary: string;
-    brand_secondary: string;
-    short_name?: string;
-    logo_url?: string;
-  };
-  authenticated: boolean;
-  badges?: Record<string, number>;
-}
+/**
+ * @deprecated Use `UserStateApiResponse` from the shared models instead.
+ */
+export type UserState = UserStateApiResponse;
 
 // ═════════════════════════════════════════════════════════════════════════════
 // API CLIENT
@@ -144,7 +141,7 @@ class EduBridgeAPI {
 
         if (!response.ok) {
           throw new APIError(
-            (data as any).detail || `Request failed (${response.status})`,
+            (data as any).ERROR_MESSAGE || (data as any).detail || `Request failed (${response.status})`,
             response.status,
             callType,
           );
@@ -172,127 +169,78 @@ class EduBridgeAPI {
 
   // ─── Page Fetch ───────────────────────────────────────────────────────
 
-  async fetchPage<T = any>(uri: string, params?: Record<string, any>): Promise<PageFetchResponse<T>> {
-    return this.request<PageFetchResponse<T>>(
+  async fetchPage<T = any>(uri: string, params?: Record<string, any>): Promise<PageFetchResult<T>> {
+    const raw = await this.request<ResponseWrapper<PageResponse>>(
       '/api/page/fetch',
-      { uri, params },
+      { pageUri: uri, params },
       { callType: APICallType.PAGE_FETCH },
     );
+    return this.unwrapPage<T>(raw);
   }
 
-  async fetchPublicPage<T = any>(uri: string, params?: Record<string, any>): Promise<PageFetchResponse<T>> {
+  async fetchPublicPage<T = any>(uri: string, params?: Record<string, any>): Promise<PageFetchResult<T>> {
     const saved = this.token;
     this.token = null;
     try {
-      return await this.request<PageFetchResponse<T>>(
+      const raw = await this.request<ResponseWrapper<PageResponse>>(
         '/api/page/fetch/public',
-        { uri, params },
+        { pageUri: uri, params },
         { callType: APICallType.PAGE_FETCH, retries: 1 },
       );
+      return this.unwrapPage<T>(raw);
     } finally {
       this.token = saved;
     }
   }
 
+  private unwrapPage<T>(wrapper: ResponseWrapper<PageResponse>): PageFetchResult<T> {
+    if (wrapper.ERROR_MESSAGE) {
+      throw new APIError(wrapper.ERROR_MESSAGE, wrapper.STATUS_CODE, APICallType.PAGE_FETCH);
+    }
+    const pageData = wrapper.RESPONSE?.pageData;
+    const { pageTTL = 60_000, hardTTL = 300_000, backTTL = 30_000, ...domainData } = pageData ?? {} as any;
+    return { data: domainData as T, pageTTL, hardTTL, backTTL };
+  }
+
   // ─── Action View ──────────────────────────────────────────────────────
 
-  async apiCall<T = any>(action: string, data?: Record<string, any>): Promise<ActionViewResponse<T>> {
-    return this.request<ActionViewResponse<T>>(
+  async apiCall<A extends ActionTypeValue>(
+    action: A,
+    data?: ActionRequestOf<A>,
+  ): Promise<ActionViewResult<ActionResponseOf<A>>> {
+    const raw = await this.request<ResponseWrapper<ActionPageResponse<A>>>(
       '/api/action/view',
-      { action, data },
+      { actionRequestContext: { type: action }, data },
       { callType: APICallType.ACTION },
     );
+    if (raw.ERROR_MESSAGE || !raw.RESPONSE?.actionSuccess) {
+      throw new APIError(
+        raw.RESPONSE?.errorMessage ?? raw.ERROR_MESSAGE ?? 'Action failed',
+        raw.STATUS_CODE,
+        APICallType.ACTION,
+      );
+    }
+    return { data: raw.RESPONSE.data as ActionResponseOf<A> };
   }
 
   // ─── User State ───────────────────────────────────────────────────────
 
-  async getUserState(): Promise<UserState> {
-    return this.request<UserState>(
+  async getUserState(): Promise<UserStateApiResponse> {
+    const raw = await this.request<ResponseWrapper<UserStateApiResponse>>(
       '/api/user/state',
       {},
       { callType: APICallType.USER_STATE },
     );
+    if (raw.ERROR_MESSAGE || !raw.RESPONSE) {
+      throw new APIError(
+        raw.ERROR_MESSAGE ?? 'Failed to fetch user state',
+        raw.STATUS_CODE,
+        APICallType.USER_STATE,
+      );
+    }
+    return raw.RESPONSE;
   }
 
-  // ─── Legacy compatibility (direct REST calls) ─────────────────────────
-
-  async get<T = any>(path: string): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-      },
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new APIError((data as any).detail || 'Request failed', response.status);
-    return data as T;
-  }
-
-  async post<T = any>(path: string, body: unknown): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
-
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new APIError((data as any).detail || 'Request failed', response.status);
-    return data as T;
-  }
-
-  async put<T = any>(path: string, body: unknown): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20_000);
-
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-      },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new APIError((data as any).detail || 'Request failed', response.status);
-    return data as T;
-  }
-
-  async del<T = any>(path: string): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15_000);
-
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      method: 'DELETE',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-      },
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new APIError((data as any).detail || 'Request failed', response.status);
-    return data as T;
-  }
 }
 
 // ─── Singleton ──────────────────────────────────────────────────────────
@@ -303,95 +251,288 @@ export const aapi = new EduBridgeAPI();
 // REACT HOOKS
 // ═════════════════════════════════════════════════════════════════════════════
 
+import PageCache from './PageCache';
+
 /**
- * Hook for fetching page data. Automatically fetches on mount and when uri/params change.
+ * Controls how aggressive a fetch call should be with respect to the cache.
+ *
+ *   HARD_REFRESH  — evict the cache entry and do a blocking fetch (pull-to-refresh)
+ *   SOFT_REFRESH  — return stale data immediately, kick off a background fetch
+ *   NO_REFRESH    — return cache only, never fetch (back-navigation)
+ */
+export enum RefreshType {
+  HARD_REFRESH = 'HARD_REFRESH',
+  SOFT_REFRESH = 'SOFT_REFRESH',
+  NO_REFRESH   = 'NO_REFRESH',
+}
+
+// ─── usePageFetch ─────────────────────────────────────────────────────────────
+
+/**
+ * Fetches a page by URI with TTL-based in-memory caching.
+ *
+ * Cache logic (when refreshType is undefined / not provided):
+ *   cache miss / hardTtl expired → blocking fetch → update cache
+ *   softTtl expired              → return stale immediately + background fetch
+ *   within softTtl               → return cache, no fetch
+ *
+ * Cache logic when refreshType is provided:
+ *   HARD_REFRESH → evict cache → blocking fetch → update cache
+ *   SOFT_REFRESH → return stale immediately + background fetch
+ *   NO_REFRESH   → return cache as-is, never fetch
  *
  * Usage:
- *   const { data, loading, error, refetch } = usePageFetch<TeacherAttendanceData>('teacher/attendance');
+ *   const { data, loading, error, isCached, refetch, fetch } = usePageFetch<MyData>(PageURI.STUDENT_DASHBOARD);
+ *   // pull-to-refresh:
+ *   refetch(RefreshType.HARD_REFRESH);
  */
-export function usePageFetch<T = any>(uri: string, params?: Record<string, any>) {
+export function usePageFetch<T = any>(
+  uri: string,
+  params?: Record<string, any>,
+) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isCached, setIsCached] = useState(false);
+
+  // Keep stable refs so callbacks don't go stale
   const paramsRef = useRef(params);
   paramsRef.current = params;
+  const uriRef = useRef(uri);
+  uriRef.current = uri;
 
-  const fetch = useCallback(async (overrideParams?: Record<string, any>) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await aapi.fetchPage<T>(uri, overrideParams ?? paramsRef.current);
-      setData(result.data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load data');
-    } finally {
+  const fetchPage = useCallback(async (
+    targetUri: string,
+    targetParams?: Record<string, any>,
+    refreshType?: RefreshType,
+  ): Promise<void> => {
+    // ── NO_REFRESH: serve cache only ──────────────────────────────────────
+    if (refreshType === RefreshType.NO_REFRESH) {
+      const entry = PageCache.read(targetUri);
+      if (entry) {
+        setData(entry.data as T);
+        setIsCached(true);
+      }
       setLoading(false);
+      return;
     }
-  }, [uri]);
 
+    // ── HARD_REFRESH: evict + blocking fetch ───────────────────────────────
+    if (refreshType === RefreshType.HARD_REFRESH) {
+      PageCache.delete(targetUri);
+    }
+
+    const freshness = PageCache.freshness(targetUri);
+
+    // ── No cache / hard-expired: blocking fetch ────────────────────────────
+    if (freshness === 'miss' || freshness === 'expired') {
+      PageCache.delete(targetUri); // clear expired entry
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await aapi.fetchPage<T>(targetUri, targetParams);
+        PageCache.write(targetUri, result.data, result.pageTTL, result.hardTTL);
+        setData(result.data);
+        setIsCached(false);
+      } catch (err: any) {
+        setError(err.message || 'Failed to load data');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    // ── Stale or explicit SOFT_REFRESH: serve stale + background fetch ─────
+    if (freshness === 'stale' || refreshType === RefreshType.SOFT_REFRESH) {
+      const entry = PageCache.read(targetUri)!;
+      setData(entry.data as T);
+      setIsCached(true);
+      setLoading(false);
+      setError(null);
+
+      // Background refresh — no loading indicator
+      try {
+        const result = await aapi.fetchPage<T>(targetUri, targetParams);
+        PageCache.write(targetUri, result.data, result.pageTTL, result.hardTTL);
+        setData(result.data);
+        setIsCached(false);
+      } catch {
+        // swallow — we already have stale data on screen
+      }
+      return;
+    }
+
+    // ── Fresh: serve from cache with no fetch ──────────────────────────────
+    const entry = PageCache.read(targetUri)!;
+    setData(entry.data as T);
+    setIsCached(true);
+    setLoading(false);
+    setError(null);
+  }, []);
+
+  // Imperative refetch exposed to callers
+  const fetch = useCallback(
+    (overrideUri: string, overrideParams?: Record<string, any>, refreshType?: RefreshType) =>
+      fetchPage(overrideUri, overrideParams, refreshType),
+    [fetchPage],
+  );
+
+  // Convenience refetch for the current URI / params
+  const refetch = useCallback(
+    (refreshType?: RefreshType) => fetchPage(uriRef.current, paramsRef.current, refreshType),
+    [fetchPage],
+  );
+
+  // Auto-fetch on mount (and when URI / params identity change)
   useEffect(() => {
-    fetch();
-  }, [fetch]);
+    fetchPage(uri, params);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uri, JSON.stringify(params)]);
 
-  return { data, loading, error, refetch: fetch };
+  return { data, loading, error, isCached, fetch, refetch };
 }
 
+// ─── usePublicPageFetch ───────────────────────────────────────────────────────
+
 /**
- * Hook for fetching public page data (no auth required).
+ * Fetches a public (unauthenticated) page with the same TTL-based caching as usePageFetch.
  */
 export function usePublicPageFetch<T = any>(uri: string, params?: Record<string, any>) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isCached, setIsCached] = useState(false);
 
-  const fetch = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await aapi.fetchPublicPage<T>(uri, params);
-      setData(result.data);
-    } catch (err: any) {
-      setError(err.message || 'Failed to load data');
-    } finally {
+  const paramsRef = useRef(params);
+  paramsRef.current = params;
+
+  const fetchPage = useCallback(async (refreshType?: RefreshType): Promise<void> => {
+    if (refreshType === RefreshType.NO_REFRESH) {
+      const entry = PageCache.read(uri);
+      if (entry) { setData(entry.data as T); setIsCached(true); }
       setLoading(false);
+      return;
     }
+
+    if (refreshType === RefreshType.HARD_REFRESH) PageCache.delete(uri);
+
+    const freshness = PageCache.freshness(uri);
+
+    if (freshness === 'miss' || freshness === 'expired') {
+      PageCache.delete(uri);
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await aapi.fetchPublicPage<T>(uri, paramsRef.current);
+        PageCache.write(uri, result.data, result.pageTTL, result.hardTTL);
+        setData(result.data);
+        setIsCached(false);
+      } catch (err: any) {
+        setError(err.message || 'Failed to load data');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
+    if (freshness === 'stale' || refreshType === RefreshType.SOFT_REFRESH) {
+      const entry = PageCache.read(uri)!;
+      setData(entry.data as T);
+      setIsCached(true);
+      setLoading(false);
+      setError(null);
+      try {
+        const result = await aapi.fetchPublicPage<T>(uri, paramsRef.current);
+        PageCache.write(uri, result.data, result.pageTTL, result.hardTTL);
+        setData(result.data);
+        setIsCached(false);
+      } catch {
+        // swallow
+      }
+      return;
+    }
+
+    const entry = PageCache.read(uri)!;
+    setData(entry.data as T);
+    setIsCached(true);
+    setLoading(false);
+    setError(null);
   }, [uri]);
 
-  useEffect(() => {
-    fetch();
-  }, [fetch]);
+  const refetch = useCallback((refreshType?: RefreshType) => fetchPage(refreshType), [fetchPage]);
 
-  return { data, loading, error, refetch: fetch };
+  useEffect(() => { fetchPage(); }, [fetchPage]);
+
+  return { data, loading, error, isCached, refetch };
+}
+
+// ─── useActionHandler ─────────────────────────────────────────────────────────
+
+export interface ActionState {
+  action: ActionTypeValue | null;
+  data: unknown;
+  status: 'idle' | 'loading' | 'success' | 'error';
 }
 
 /**
- * Hook for executing actions (mutations). Does NOT auto-execute.
+ * Dispatches actions through the /action/view endpoint.
+ * Replaces the previous `useApiCall` hook with added retry support.
  *
  * Usage:
- *   const { execute, loading, error } = useApiCall();
- *   const result = await execute('attendance/mark', { student_id, date, status });
+ *   const { execute, retry, loading, error, actionState } = useActionHandler();
+ *   const goal = await execute(ActionType.GOAL_CREATE, { student_id: '...', title: '...' });
+ *   //    ^^^^ typed as GoalDoc
  */
-export function useApiCall() {
+export function useActionHandler() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionState, setActionState] = useState<ActionState>({
+    action: null,
+    data: undefined,
+    status: 'idle',
+  });
 
-  const execute = useCallback(async <T = any>(action: string, data?: Record<string, any>): Promise<T> => {
+  const lastCallRef = useRef<{ action: ActionTypeValue; data?: unknown } | null>(null);
+
+  const execute = useCallback(async <A extends ActionTypeValue>(
+    action: A,
+    data?: ActionRequestOf<A>,
+  ): Promise<ActionResponseOf<A>> => {
+    lastCallRef.current = { action, data };
     setLoading(true);
     setError(null);
+    setActionState({ action, data, status: 'loading' });
+
     try {
-      const result = await aapi.apiCall<T>(action, data);
+      const result = await aapi.apiCall(action, data);
+      setActionState({ action, data, status: 'success' });
       return result.data;
     } catch (err: any) {
       const msg = err.message || 'Action failed';
       setError(msg);
+      setActionState({ action, data, status: 'error' });
       throw err;
     } finally {
       setLoading(false);
     }
   }, []);
 
-  return { execute, loading, error };
+  const retry = useCallback(async (): Promise<unknown> => {
+    if (!lastCallRef.current) return undefined;
+    const { action, data } = lastCallRef.current;
+    return execute(action as any, data as any);
+  }, [execute]);
+
+  return { execute, retry, loading, error, actionState };
 }
+
+/**
+ * @deprecated Use `useActionHandler` instead.
+ * Kept as a thin alias so existing callers continue to compile while screens are migrated.
+ */
+export const useApiCall = useActionHandler;
+
+// ─── useUserState ─────────────────────────────────────────────────────────────
 
 /**
  * Hook for fetching user state. Returns current session info.
@@ -400,7 +541,7 @@ export function useApiCall() {
  *   const { state, loading, error, refetch } = useUserState();
  */
 export function useUserState() {
-  const [state, setState] = useState<UserState | null>(null);
+  const [state, setState] = useState<UserStateApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -437,11 +578,17 @@ export const PageURI = {
   STUDENT_GRADES: 'student/grades',
   STUDENT_GOALS: 'student/goals',
   STUDENT_SCHEDULE: 'student/schedule',
+  STUDENT_MENTOR_CHAT: 'student/mentor/chat',
+  STUDENT_MENTOR_CHAT_MESSAGES: 'student/mentor/chat/messages',
+  STUDENT_MENTOR_DASHBOARD: 'student/mentor/dashboard',
+  STUDENT_FEED: 'student/feed',
 
   TEACHER_DASHBOARD: 'teacher/dashboard',
   TEACHER_ATTENDANCE: 'teacher/attendance',
   TEACHER_GOALS: 'teacher/goals',
   TEACHER_SCHEDULE: 'teacher/schedule',
+  TEACHER_MENTOR_OVERVIEW: 'teacher/mentor/overview',
+  TEACHER_MENTOR_STUDENT: 'teacher/mentor/student',
 
   PARENT_DASHBOARD: 'parent/dashboard',
   PARENT_SCHEDULE: 'parent/schedule',
@@ -455,43 +602,8 @@ export const PageURI = {
   SCHOOLS: 'schools',
 } as const;
 
-export const Action = {
-  AUTH_LOGIN: 'auth/login',
-  AUTH_REGISTER: 'auth/register',
-  AUTH_GOOGLE_CALLBACK: 'auth/google_callback',
-
-  GRADE_CREATE: 'grade/create',
-  GRADE_UPDATE: 'grade/update',
-  GRADE_DELETE: 'grade/delete',
-
-  ATTENDANCE_MARK: 'attendance/mark',
-  ATTENDANCE_MARK_BULK: 'attendance/mark_bulk',
-
-  GOAL_CREATE: 'goal/create',
-  GOAL_UPDATE: 'goal/update',
-  GOAL_UPDATE_PROGRESS: 'goal/update_progress',
-  GOAL_DELETE: 'goal/delete',
-
-  SLOT_CREATE: 'slot/create',
-  SLOT_UPDATE: 'slot/update',
-  SLOT_DELETE: 'slot/delete',
-
-  BOOKING_CREATE: 'booking/create',
-  BOOKING_CANCEL: 'booking/cancel',
-
-  ANNOUNCEMENT_CREATE: 'announcement/create',
-  ANNOUNCEMENT_UPDATE: 'announcement/update',
-  ANNOUNCEMENT_DELETE: 'announcement/delete',
-
-  ACTIVITY_CREATE: 'activity/create',
-  ACTIVITY_UPDATE: 'activity/update',
-  ACTIVITY_DELETE: 'activity/delete',
-  ACTIVITY_RSVP: 'activity/rsvp',
-
-  USER_CREATE: 'user/create',
-  USER_UPDATE: 'user/update',
-  USER_DELETE: 'user/delete',
-
-  DATA_SEED: 'data/seed',
-  DATA_RESET: 'data/reset',
-} as const;
+/**
+ * @deprecated Use `ActionType` from `@edubridge/aapi-models` directly.
+ * Kept as a re-export alias for backward compatibility.
+ */
+export const Action = ActionType;

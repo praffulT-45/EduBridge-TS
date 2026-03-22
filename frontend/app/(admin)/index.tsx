@@ -1,30 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { View, Text, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, RefreshType, PageURI } from '../../utils/AAPI';
 import StatCard from '../../components/StatCard';
 import AnnouncementCard from '../../components/AnnouncementCard';
-import { Users, Megaphone, Activity, Calendar, TrendingUp, ChevronRight } from 'lucide-react-native';
+import { Users, Megaphone, Activity, Calendar, TrendingUp } from 'lucide-react-native';
 
 export default function AdminDashboard() {
   const { colors, spacing, radius } = useTheme();
-  const { user, school, token } = useAuth();
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [refresh, setRefresh] = useState(false);
+  const { user, school } = useAuth();
+  const { data, loading, refetch } = usePageFetch<any>(PageURI.ADMIN_DASHBOARD);
+  const [refresh, setRefresh] = React.useState(false);
 
   const load = async () => {
-    try {
-      const d = await api.get('/api/dashboard/admin', token!);
-      setData(d);
-    } catch {}
-    setLoading(false);
+    setRefresh(true);
+    await refetch(RefreshType.HARD_REFRESH);
     setRefresh(false);
   };
-
-  useEffect(() => { load(); }, []);
   const s = makeStyles(colors, spacing, radius);
 
   if (loading) return (
@@ -37,7 +31,7 @@ export default function AdminDashboard() {
 
   return (
     <SafeAreaView style={s.safe}>
-      <ScrollView contentContainerStyle={s.scroll} refreshControl={<RefreshControl refreshing={refresh} onRefresh={() => { setRefresh(true); load(); }} tintColor={colors.brand_primary} />}>
+      <ScrollView contentContainerStyle={s.scroll} refreshControl={<RefreshControl refreshing={refresh} onRefresh={load} tintColor={colors.brand_primary} />}>
         {/* Hero */}
         <View style={[s.hero, { backgroundColor: colors.brand_primary }]}>
           <Text style={[s.heroGreeting, { color: colors.brand_contrast + 'CC' }]}>Admin Dashboard 🏫</Text>

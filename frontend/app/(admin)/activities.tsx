@@ -1,28 +1,21 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import { Plus, X, Calendar, MapPin, Activity, Users } from 'lucide-react-native';
 
 const CATEGORIES = ['academic', 'sports', 'arts', 'trip', 'general'];
 
 export default function AdminActivities() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [activities, setActivities] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: actData, loading, refetch } = usePageFetch<any>(PageURI.ADMIN_ACTIVITIES);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ title: '', description: '', date: '', location: '', category: 'general' });
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = () => {
-    setLoading(true);
-    api.get('/api/activities', token!).then(setActivities).catch(() => {}).finally(() => setLoading(false));
-  };
+  const activities: any[] = actData?.activities ?? actData ?? [];
 
   const createActivity = async () => {
     if (!form.title || !form.date || !form.location) {
@@ -31,10 +24,10 @@ export default function AdminActivities() {
     }
     setSaving(true);
     try {
-      await api.post('/api/activities', form, token!);
+      await execute(Action.ACTIVITY_CREATE, form);
       setShowModal(false);
       setForm({ title: '', description: '', date: '', location: '', category: 'general' });
-      loadData();
+      refetch();
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {

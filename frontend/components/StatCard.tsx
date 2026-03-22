@@ -11,7 +11,7 @@ interface Props {
 }
 
 export default function StatCard({ label, value, icon, accent, testID }: Props) {
-  const { colors, spacing, radius } = useTheme();
+  const { colors, radius } = useTheme();
   const accentColor = accent || colors.brand_primary;
 
   return (

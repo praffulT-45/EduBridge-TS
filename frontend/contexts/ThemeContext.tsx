@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useColorScheme } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import MMKVStorage from '../utils/MMKVStorage';
 
 const LIGHT = {
   background: '#F9FAFB',
@@ -78,15 +78,14 @@ export const ThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [brand, setBrand] = useState(DEFAULT_BRAND);
 
   useEffect(() => {
-    AsyncStorage.getItem('theme_mode').then((v) => {
-      setIsDark(v !== null ? v === 'dark' : system === 'dark');
-    });
+    const stored = MMKVStorage.getString('theme_mode');
+    setIsDark(stored !== undefined ? stored === 'dark' : system === 'dark');
   }, []);
 
-  const toggleTheme = async () => {
+  const toggleTheme = () => {
     const next = !isDark;
     setIsDark(next);
-    await AsyncStorage.setItem('theme_mode', next ? 'dark' : 'light');
+    MMKVStorage.setString('theme_mode', next ? 'dark' : 'light');
   };
 
   const setBrandColors = (primary: string, secondary: string) => {

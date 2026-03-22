@@ -1,21 +1,15 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl } from 'react-native';
+import React from 'react';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, PageURI } from '../../utils/AAPI';
 import ProgressBar from '../../components/ProgressBar';
 import { Award } from 'lucide-react-native';
 
 export default function StudentGrades() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [grades, setGrades] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api.get('/api/grades', token!).then(setGrades).catch(() => {}).finally(() => setLoading(false));
-  }, []);
+  const { data: gradesRaw, loading } = usePageFetch<any[]>(PageURI.STUDENT_GRADES);
+  const grades: any[] = gradesRaw ?? [];
 
   const subjectMap: Record<string, number[]> = {};
   grades.forEach((g) => {
@@ -29,8 +23,8 @@ export default function StudentGrades() {
   }));
   const overall = subjects.length ? Math.round(subjects.reduce((s, x) => s + x.avg, 0) / subjects.length) : 0;
 
-  const gradeColor = (s: number) => s >= 90 ? colors.success : s >= 75 ? colors.info : s >= 60 ? colors.warning : colors.error;
-  const gradeLetter = (s: number) => s >= 90 ? 'A' : s >= 80 ? 'B' : s >= 70 ? 'C' : s >= 60 ? 'D' : 'F';
+  const gradeColor = (score: number) => score >= 90 ? colors.success : score >= 75 ? colors.info : score >= 60 ? colors.warning : colors.error;
+  const gradeLetter = (score: number) => score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 70 ? 'C' : score >= 60 ? 'D' : 'F';
 
   const s = makeStyles(colors, spacing, radius);
 

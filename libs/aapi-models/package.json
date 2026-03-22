@@ -1,0 +1,9 @@
+{
+  "name": "@edubridge/aapi-models",
+  "version": "1.0.0",
+  "description": "Shared AAPI request/response models for EduBridge backend and frontend",
+  "main": "index.ts",
+  "types": "index.ts",
+  "private": true,
+  "license": "ISC"
+}

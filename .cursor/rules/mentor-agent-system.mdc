@@ -1,0 +1,71 @@
+---
+description: Architecture and conventions for the Mentor Agent System (LLM layer, chat, analytics, feed). Apply when working on mentor, feed, or LLM-related code.
+globs: backend/src/llm/**,backend/src/mentor/**,backend/src/feed/**,backend/src/scheduler.ts,backend/src/services/mentorService.ts,backend/src/services/feedService.ts,backend/src/repos/mentorRepo.ts,backend/src/repos/feedRepo.ts,frontend/app/(student)/mentor.tsx,frontend/app/(student)/feed.tsx,frontend/app/(teacher)/mentor.tsx
+alwaysApply: false
+---
+
+# Mentor Agent System — Conventions & Architecture
+
+Last updated: **March 22, 2026** (post validation-hardening)
+
+## Architecture
+
+- **LLM Layer** (`backend/src/llm/`): Provider-agnostic interface. `getProvider()` returns a singleton based on `LLM_PROVIDER` env var.
+  - Providers: OpenAI, Anthropic, Gemini — all use native `fetch`, no SDK dependencies.
+  - Interface: `complete(messages, options?) → Promise<string>`, `stream(messages, options?) → AsyncGenerator<string>`.
+  - Prompts in `llm/prompts/mentor.ts` — template functions with slot injection.
+
+- **Mentor Engine** (`backend/src/mentor/`): Chat, analytics, reports, nudges. Uses repos (not `col()` directly).
+  - `contextBuilder.ts` loads student data via `userRepo`, `gradeRepo`, `goalRepo`, `attendanceRepo`, `announcementRepo`.
+  - `chatEngine.ts` orchestrates session CRUD + LLM calls via `mentorRepo`.
+  - `analyticsEngine.ts` computes trends, percentiles, risk levels via repos.
+  - `reportGenerator.ts` generates LLM narrative reports with structured data fallback.
+  - `nudgeEngine.ts` rule-based triggers with 24h dedup via `mentorRepo`.
+
+- **Mentor Service** (`backend/src/services/mentorService.ts`): Thin orchestration layer.
+  - Actions (newSession, sendChatMessage, generateReport, markNudgeRead, generateNudges) — all require `school` param, call `requireTierFeature`.
+  - Pages (getChatPage, getChatMessages, getStudentDashboard, getTeacherOverview, getStudentAnalytics) — all require `school` param, tier-gated (`mentorChat`, `advancedAnalytics`).
+
+- **Feed System** (`backend/src/feed/`): Interest-based personalized content. Uses `feedRepo`.
+  - `feedEngine.ts` handles interest CRUD, personalized feed queries, interaction tracking.
+  - `feedGenerator.ts` uses LLM to generate content items (JSON parsing with fallback).
+
+- **Feed Service** (`backend/src/services/feedService.ts`): Tier-gated.
+  - `getStudentFeed(user, school)` — requires `aiFeedGeneration` tier feature.
+  - `generate(user, school, data)` — admin-only, requires `aiFeedGeneration`.
+
+- **Repos**: `mentorRepo.ts` (sessions, messages, reports, nudges), `feedRepo.ts` (items, interactions, interests).
+
+- **Scheduler** (`backend/src/scheduler.ts`): `setInterval`-based. Daily nudges, weekly reports, bi-daily feed refresh. Uses repos directly.
+
+## Tier Gating
+
+All mentor/feed functionality is tier-gated. The `pageFetch.ts` route fetches the school object and passes it to service page methods. `actionView.ts` already does this for actions.
+
+| Feature | Tier Feature Flag | Minimum Tier |
+|---|---|---|
+| Mentor chat | `mentorChat` | `ai_plus` |
+| Mentor reports | `mentorReports` | `ai_plus` |
+| Mentor nudges | `mentorNudges` | `ai_plus` |
+| AI feed generation | `aiFeedGeneration` | `ai_plus` |
+| Advanced analytics | `advancedAnalytics` | `ultimate` |
+
+`requireTierFeature` also checks `school.subscription.expiresAt` — expired subscriptions are blocked.
+
+## Conventions
+
+1. **New mentor/feed routes**: Add service method, add `case` in route dispatcher.
+2. **Repos only call `col()`**: Engines use repos, never `col()` directly.
+3. **ID convention**: `sess_`, `msg_`, `report_`, `nudge_`, `feed_`, `fi_`.
+4. **LLM calls** always go through `getProvider()` — never import a specific provider directly.
+5. **Risk scoring**: 0 factors = low, 1-2 = medium, 3+ = high. Factors: attendance < 75%, overdue goals, declining subject trends, overall avg < 60%.
+
+## Key Collections
+
+`mentor_chat_sessions`, `mentor_chat_messages`, `mentor_reports`, `mentor_nudges`, `student_interests`, `feed_items`, `feed_interactions`
+
+## Environment Variables
+
+- `LLM_PROVIDER` (openai | anthropic | gemini)
+- `LLM_API_KEY`
+- `LLM_MODEL` (optional override)

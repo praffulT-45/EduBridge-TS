@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
   ScrollView, KeyboardAvoidingView, Platform, ActivityIndicator, Alert
@@ -8,9 +8,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { GraduationCap, User, Mail, Lock, ChevronDown } from 'lucide-react-native';
-import * as api from '../../utils/api';
+import { usePublicPageFetch, PageURI } from '../../utils/AAPI';
+import { ALL_USER_ROLES, type UserRoleValue } from '@edubridge/aapi-models';
 
-const ROLES = ['student', 'parent', 'teacher', 'admin'];
+const ROLES = ALL_USER_ROLES;
 
 export default function Register() {
   const { colors, spacing, radius } = useTheme();
@@ -20,18 +21,16 @@ export default function Register() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('student');
+  const [role, setRole] = useState<UserRoleValue>('student');
   const [schoolId, setSchoolId] = useState('');
-  const [schools, setSchools] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [showRoles, setShowRoles] = useState(false);
   const [showSchools, setShowSchools] = useState(false);
 
-  const s = styles(colors, spacing, radius);
+  const { data: schoolsRaw } = usePublicPageFetch<any>(PageURI.SCHOOLS);
+  const schools: any[] = schoolsRaw?.schools ?? schoolsRaw ?? [];
 
-  useEffect(() => {
-    api.get('/api/schools').then(setSchools).catch(() => {});
-  }, []);
+  const s = styles(colors, spacing, radius);
 
   const handleRegister = async () => {
     if (!name.trim() || !email.trim() || !password.trim() || !schoolId) {
@@ -148,7 +147,7 @@ export default function Register() {
   );
 }
 
-const styles = (colors: any, spacing: any, radius: any) => StyleSheet.create({
+const styles = (_colors: any, spacing: any, radius: any) => StyleSheet.create({
   safe: { flex: 1 },
   scroll: { padding: spacing.lg, paddingBottom: spacing.xl3 },
   header: { alignItems: 'center', paddingVertical: spacing.xl },

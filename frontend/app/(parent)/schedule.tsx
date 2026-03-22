@@ -1,18 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import { Calendar, Clock, X, CheckCircle } from 'lucide-react-native';
 
 export default function ParentSchedule() {
   const { colors, spacing, radius } = useTheme();
-  const { token, user } = useAuth();
-  const [slots, setSlots] = useState<any[]>([]);
-  const [bookings, setBookings] = useState<any[]>([]);
-  const [students, setStudents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: scheduleData, loading, refetch } = usePageFetch<any>(PageURI.PARENT_SCHEDULE);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<any>(null);
   const [selectedChild, setSelectedChild] = useState('');
@@ -20,20 +16,9 @@ export default function ParentSchedule() {
   const [saving, setSaving] = useState(false);
   const [tab, setTab] = useState<'available' | 'my-bookings'>('available');
 
-  useEffect(() => { loadData(); }, []);
-
-  const loadData = async () => {
-    setLoading(true);
-    const [s, b, dash] = await Promise.all([
-      api.get('/api/schedule/slots', token!).catch(() => []),
-      api.get('/api/bookings', token!).catch(() => []),
-      api.get('/api/dashboard/parent', token!).catch(() => ({ children: [] })),
-    ]);
-    setSlots(s);
-    setBookings(b);
-    setStudents(dash.children || []);
-    setLoading(false);
-  };
+  const slots: any[] = scheduleData?.slots || [];
+  const bookings: any[] = scheduleData?.bookings || [];
+  const students: any[] = scheduleData?.children || [];
 
   const bookMeeting = async () => {
     if (!selectedSlot || !selectedChild) {
@@ -42,11 +27,11 @@ export default function ParentSchedule() {
     }
     setSaving(true);
     try {
-      await api.post('/api/bookings', { slot_id: selectedSlot.slot_id, teacher_id: selectedSlot.teacher_id, child_id: selectedChild, notes }, token!);
+      await execute(Action.BOOKING_CREATE, { slot_id: selectedSlot.slot_id, teacher_id: selectedSlot.teacher_id, child_id: selectedChild, notes });
       Alert.alert('Booked!', 'Meeting confirmed with ' + selectedSlot.teacher_name);
       setShowModal(false);
       setNotes('');
-      loadData();
+      refetch();
     } catch (e: any) {
       Alert.alert('Error', e.message);
     } finally {
@@ -59,8 +44,8 @@ export default function ParentSchedule() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Yes, Cancel', style: 'destructive', onPress: async () => {
         try {
-          await api.put(`/api/bookings/${bookingId}/cancel`, {}, token!);
-          loadData();
+          await execute(Action.BOOKING_CANCEL, { booking_id: bookingId });
+          refetch();
         } catch (e: any) { Alert.alert('Error', e.message); }
       }},
     ]);
@@ -150,7 +135,7 @@ export default function ParentSchedule() {
                 </TouchableOpacity>
               </View>
               {selectedSlot && (
-                <View style={[s.slotPreview, { backgroundColor: colors.brand_primary + '18', borderRadius: 12, padding: 12, marginBottom: 16 }]}>
+                <View style={{ backgroundColor: colors.brand_primary + '18', borderRadius: 12, padding: 12, marginBottom: 16 }}>
                   <Text style={[s.slotPreviewText, { color: colors.brand_primary }]}>{selectedSlot.teacher_name} · {selectedSlot.date} {selectedSlot.start_time}–{selectedSlot.end_time}</Text>
                 </View>
               )}

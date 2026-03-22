@@ -1,27 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
 import GoalCard from '../../components/GoalCard';
 import { Target, CheckCircle } from 'lucide-react-native';
 
 export default function StudentGoals() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [goals, setGoals] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: goalsRaw, loading, refetch } = usePageFetch<any[]>(PageURI.STUDENT_GOALS);
+  const goals: any[] = goalsRaw ?? [];
+  const { execute } = useActionHandler();
   const [filter, setFilter] = useState<'active' | 'completed' | 'all'>('active');
   const [updating, setUpdating] = useState<string | null>(null);
-
-  useEffect(() => {
-    load();
-  }, []);
-
-  const load = () => {
-    api.get('/api/goals', token!).then(setGoals).catch(() => {}).finally(() => setLoading(false));
-  };
 
   const updateProgress = async (goalId: string, current: number) => {
     const options = [25, 50, 75, 100].filter((v) => v > current);
@@ -33,8 +24,8 @@ export default function StudentGoals() {
       ...options.map((v) => ({ text: `${v}%`, onPress: async () => {
         setUpdating(goalId);
         try {
-          await api.put(`/api/goals/${goalId}/progress`, { progress: v }, token!);
-          load();
+          await execute(Action.GOAL_UPDATE_PROGRESS, { goal_id: goalId, progress: v });
+          refetch();
         } catch (e: any) {
           Alert.alert('Error', e.message);
         } finally {

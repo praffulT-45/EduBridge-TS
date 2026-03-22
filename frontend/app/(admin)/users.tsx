@@ -1,18 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, TouchableOpacity, Alert, ActivityIndicator, Modal, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
-import { Plus, X, ChevronDown, User, Edit3, Trash2, Users, Search } from 'lucide-react-native';
+import { usePageFetch, useActionHandler, PageURI, Action } from '../../utils/AAPI';
+import { Plus, X, Edit3, Trash2, Users, Search } from 'lucide-react-native';
 
 const ROLES = ['student', 'parent', 'teacher', 'admin'];
 
 export default function AdminUsers() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [users, setUsers] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { data: usersData, loading, refetch } = usePageFetch<any>(PageURI.ADMIN_USERS);
+  const { execute } = useActionHandler();
   const [showModal, setShowModal] = useState(false);
   const [editUser, setEditUser] = useState<any>(null);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'student', subject: '', parent_id: '' });
@@ -20,12 +18,9 @@ export default function AdminUsers() {
   const [search, setSearch] = useState('');
   const [filterRole, setFilterRole] = useState('all');
 
-  useEffect(() => { loadUsers(); }, []);
+  const users: any[] = usersData?.users ?? usersData ?? [];
 
-  const loadUsers = () => {
-    setLoading(true);
-    api.get('/api/users', token!).then(setUsers).catch(() => {}).finally(() => setLoading(false));
-  };
+  const loadUsers = () => { refetch(); };
 
   const openCreate = () => {
     setEditUser(null);
@@ -58,10 +53,10 @@ export default function AdminUsers() {
     setSaving(true);
     try {
       if (editUser) {
-        const updateData: any = { name: form.name, role: form.role };
+        const updateData: any = { user_id: editUser.user_id, name: form.name, role: form.role };
         if (form.subject) updateData.subject = form.subject;
         if (form.parent_id) updateData.parent_id = form.parent_id;
-        await api.put(`/api/users/${editUser.user_id}`, updateData, token!);
+        await execute(Action.USER_UPDATE, updateData);
         Alert.alert('Success', 'User updated');
       } else {
         const createData: any = {
@@ -73,7 +68,7 @@ export default function AdminUsers() {
         };
         if (form.subject) createData.subject = form.subject;
         if (form.parent_id) createData.parent_id = form.parent_id;
-        await api.post('/api/users', createData, token!);
+        await execute(Action.USER_CREATE, createData);
         Alert.alert('Success', 'User created');
       }
       setShowModal(false);
@@ -90,7 +85,7 @@ export default function AdminUsers() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => {
         try {
-          await api.del(`/api/users/${user.user_id}`, token!);
+          await execute(Action.USER_DELETE, { user_id: user.user_id });
           loadUsers();
         } catch (e: any) {
           Alert.alert('Error', e.message);

@@ -1,9 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../contexts/ThemeContext';
-import { useAuth } from '../../contexts/AuthContext';
-import * as api from '../../utils/api';
+import { usePageFetch, PageURI } from '../../utils/AAPI';
 import { Clock, MapPin } from 'lucide-react-native';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
@@ -11,16 +10,11 @@ const subjectColors = ['#4F46E5', '#059669', '#D97706', '#DC2626', '#7C3AED', '#
 
 export default function StudentSchedule() {
   const { colors, spacing, radius } = useTheme();
-  const { token } = useAuth();
-  const [schedule, setSchedule] = useState<any[]>([]);
+  const { data } = usePageFetch<any>(PageURI.STUDENT_SCHEDULE);
   const [selectedDay, setSelectedDay] = useState(DAYS[new Date().getDay() === 0 ? 0 : (new Date().getDay() - 1) % 5]);
 
-  useEffect(() => {
-    api.get('/api/dashboard/student', token!).then((d) => setSchedule(d.today_schedule || [])).catch(() => {});
-  }, []);
-
   const s = makeStyles(colors, spacing, radius);
-  const daySchedule = schedule; // Uses seeded Monday schedule
+  const daySchedule = data?.today_schedule || [];
 
   return (
     <SafeAreaView style={s.safe}>
