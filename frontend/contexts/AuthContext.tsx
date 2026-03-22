@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from './ThemeContext';
 import * as api from '../utils/api';
+import { aapi } from '../utils/AAPI';
 
 export interface User {
   user_id: string;
@@ -65,6 +66,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         const userData: User = JSON.parse(u[1]);
         const schoolData: School | null = s[1] ? JSON.parse(s[1]) : null;
         setToken(t[1]);
+        aapi.setToken(t[1]);
         setUser(userData);
         setSchool(schoolData);
         if (schoolData) setBrandColors(schoolData.brand_primary, schoolData.brand_secondary);
@@ -80,6 +82,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       ['auth_school', JSON.stringify(s)],
     ]);
     setToken(tok);
+    aapi.setToken(tok);
     setUser(u);
     setSchool(s);
     setBrandColors(s.brand_primary, s.brand_secondary);
@@ -106,6 +109,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const logout = async () => {
     await AsyncStorage.multiRemove(['auth_token', 'auth_user', 'auth_school']);
     setToken(null); setUser(null); setSchool(null);
+    aapi.setToken(null);
   };
 
   return (

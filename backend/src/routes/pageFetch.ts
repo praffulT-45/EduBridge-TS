@@ -2,6 +2,10 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../auth';
 import { col } from '../db';
 import { AppError } from '../utils';
+import { listChatSessions, getSessionMessages } from '../mentor/chatEngine';
+import { analyzeStudent, analyzeAllStudents } from '../mentor/analyticsEngine';
+import { getUnreadNudges } from '../mentor/nudgeEngine';
+import { getPersonalizedFeed, getStudentInterests } from '../feed/feedEngine';
 
 const router = Router();
 
@@ -335,6 +339,80 @@ async function resolvePageData(uri: string, user: any, params: Record<string, an
     case 'teachers': {
       const teachers = await col('users').find({ school_id: user.school_id, role: 'teacher' }).project({ _id: 0, password_hash: 0 }).toArray();
       return { teachers };
+    }
+
+    // ─── Mentor Pages ───────────────────────────────────────────────────
+    case 'student/mentor/chat': {
+      if (user.role !== 'student') throw new AppError(403, 'Student access only');
+      const sessions = await listChatSessions(user.user_id, user.school_id);
+      return { sessions };
+    }
+
+    case 'student/mentor/chat/messages': {
+      if (user.role !== 'student') throw new AppError(403, 'Student access only');
+      const sessionId = params.session_id;
+      if (!sessionId) throw new AppError(400, 'session_id required');
+      const messages = await getSessionMessages(sessionId, user.user_id);
+      return { messages };
+    }
+
+    case 'student/mentor/dashboard': {
+      if (user.role !== 'student') throw new AppError(403, 'Student access only');
+      const [analytics, nudges, latestReport] = await Promise.all([
+        analyzeStudent(user.user_id, user.school_id),
+        getUnreadNudges(user.user_id, user.school_id),
+        col('mentor_reports')
+          .find({ student_id: user.user_id, school_id: user.school_id })
+          .sort({ generated_at: -1 })
+          .limit(1)
+          .project({ _id: 0 })
+          .toArray()
+          .then(r => r[0] || null),
+      ]);
+      return { analytics, nudges, latest_report: latestReport };
+    }
+
+    case 'teacher/mentor/overview': {
+      if (user.role !== 'teacher') throw new AppError(403, 'Teacher access only');
+      const allAnalytics = await analyzeAllStudents(user.school_id);
+      const summary = {
+        total: allAnalytics.length,
+        high_risk: allAnalytics.filter(a => a.riskLevel === 'high').length,
+        medium_risk: allAnalytics.filter(a => a.riskLevel === 'medium').length,
+        low_risk: allAnalytics.filter(a => a.riskLevel === 'low').length,
+        avg_grade: allAnalytics.length > 0
+          ? Math.round(allAnalytics.reduce((s, a) => s + a.overallAverage, 0) / allAnalytics.length * 10) / 10
+          : 0,
+        avg_attendance: allAnalytics.length > 0
+          ? Math.round(allAnalytics.reduce((s, a) => s + a.attendanceRate, 0) / allAnalytics.length * 10) / 10
+          : 0,
+      };
+      return { students: allAnalytics, summary };
+    }
+
+    case 'teacher/mentor/student': {
+      if (user.role !== 'teacher') throw new AppError(403, 'Teacher access only');
+      const targetStudentId = params.student_id;
+      if (!targetStudentId) throw new AppError(400, 'student_id required');
+      const studentAnalytics = await analyzeStudent(targetStudentId, user.school_id);
+      const studentReport = await col('mentor_reports')
+        .find({ student_id: targetStudentId, school_id: user.school_id })
+        .sort({ generated_at: -1 })
+        .limit(1)
+        .project({ _id: 0 })
+        .toArray()
+        .then(r => r[0] || null);
+      return { analytics: studentAnalytics, latest_report: studentReport };
+    }
+
+    // ─── Feed Pages ─────────────────────────────────────────────────────
+    case 'student/feed': {
+      if (user.role !== 'student') throw new AppError(403, 'Student access only');
+      const [feedItems, interests] = await Promise.all([
+        getPersonalizedFeed(user.user_id, user.school_id),
+        getStudentInterests(user.user_id, user.school_id),
+      ]);
+      return { items: feedItems, interests };
     }
 
     default:

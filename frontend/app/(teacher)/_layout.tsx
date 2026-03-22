@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { useTheme } from '../../contexts/ThemeContext';
-import { Home, Users, Target, Calendar, Settings } from 'lucide-react-native';
+import { Home, Users, Brain, Calendar, Settings } from 'lucide-react-native';
 
 export default function TeacherLayout() {
   const { colors } = useTheme();
@@ -14,9 +14,11 @@ export default function TeacherLayout() {
     }}>
       <Tabs.Screen name="index" options={{ title: 'Dashboard', tabBarIcon: ({ color }) => <Home size={22} color={color} /> }} />
       <Tabs.Screen name="attendance" options={{ title: 'Attendance', tabBarIcon: ({ color }) => <Users size={22} color={color} /> }} />
-      <Tabs.Screen name="goals" options={{ title: 'Goals', tabBarIcon: ({ color }) => <Target size={22} color={color} /> }} />
+      <Tabs.Screen name="mentor" options={{ title: 'Mentor', tabBarIcon: ({ color }) => <Brain size={22} color={color} /> }} />
       <Tabs.Screen name="schedule" options={{ title: 'Schedule', tabBarIcon: ({ color }) => <Calendar size={22} color={color} /> }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: ({ color }) => <Settings size={22} color={color} /> }} />
+      {/* Hidden tabs */}
+      <Tabs.Screen name="goals" options={{ href: null }} />
     </Tabs>
   );
 }

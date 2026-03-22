@@ -3,6 +3,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { optionalAuthMiddleware, hashPassword, verifyPassword, createToken } from '../auth';
 import { col } from '../db';
 import { shortId, clean, AppError, requireRole } from '../utils';
+import { createChatSession, sendMessage } from '../mentor/chatEngine';
+import { generateReport } from '../mentor/reportGenerator';
+import { markNudgeRead, generateNudgesForStudent } from '../mentor/nudgeEngine';
+import { updateStudentInterests, recordFeedInteraction } from '../feed/feedEngine';
+import { generateFeedItems } from '../feed/feedGenerator';
 
 const router = Router();
 
@@ -565,13 +570,85 @@ async function resolveAction(action: string, data: any, user: any) {
       return { data: { message: 'User deleted' } };
     }
 
+    // ─── Mentor Chat ─────────────────────────────────────────────────────
+    case 'mentor/chat/new_session': {
+      requireRole(user, 'student');
+      const session = await createChatSession(user.user_id, user.school_id, data.title);
+      return { data: session };
+    }
+
+    case 'mentor/chat/send': {
+      requireRole(user, 'student');
+      const { session_id, content } = data;
+      if (!session_id || !content) throw new AppError(400, 'session_id and content required');
+
+      const session = await col('mentor_chat_sessions').findOne({
+        session_id,
+        student_id: user.user_id,
+      });
+      if (!session) throw new AppError(404, 'Chat session not found');
+
+      const reply = await sendMessage(session_id, user.user_id, user.school_id, content);
+      return { data: { reply } };
+    }
+
+    // ─── Mentor Reports & Nudges ──────────────────────────────────────────
+    case 'mentor/report/generate': {
+      requireRole(user, 'student', 'teacher');
+      const targetId = user.role === 'teacher' ? data.student_id : user.user_id;
+      if (!targetId) throw new AppError(400, 'student_id required');
+
+      const report = await generateReport(targetId, user.school_id, data.report_type || 'on_demand');
+      return { data: report };
+    }
+
+    case 'mentor/nudge/read': {
+      requireRole(user, 'student');
+      const { nudge_id } = data;
+      if (!nudge_id) throw new AppError(400, 'nudge_id required');
+      await markNudgeRead(nudge_id, user.user_id);
+      return { data: { message: 'Nudge marked as read' } };
+    }
+
+    case 'mentor/nudge/generate': {
+      requireRole(user, 'student');
+      const nudges = await generateNudgesForStudent(user.user_id, user.school_id);
+      return { data: { nudges } };
+    }
+
+    // ─── Student Feed & Interests ─────────────────────────────────────────
+    case 'student/interests/update': {
+      requireRole(user, 'student');
+      const { interests } = data;
+      if (!Array.isArray(interests)) throw new AppError(400, 'interests array required');
+      await updateStudentInterests(user.user_id, user.school_id, interests);
+      return { data: { message: 'Interests updated' } };
+    }
+
+    case 'feed/interact': {
+      requireRole(user, 'student');
+      const { item_id, action: feedAction } = data;
+      if (!item_id || !feedAction) throw new AppError(400, 'item_id and action required');
+      if (!['viewed', 'liked', 'saved', 'dismissed'].includes(feedAction)) {
+        throw new AppError(400, 'Invalid action');
+      }
+      await recordFeedInteraction(user.user_id, item_id, feedAction);
+      return { data: { message: 'Interaction recorded' } };
+    }
+
+    case 'feed/generate': {
+      requireRole(user, 'admin');
+      const items = await generateFeedItems(user.school_id, data.interests, data.subjects);
+      return { data: { items, count: items.length } };
+    }
+
     // ─── Data Management ─────────────────────────────────────────────────
     case 'data/seed': {
       return await seedDemoData();
     }
 
     case 'data/reset': {
-      const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps'];
+      const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps', 'mentor_chat_sessions', 'mentor_chat_messages', 'mentor_reports', 'mentor_nudges', 'student_interests', 'feed_items', 'feed_interactions'];
       for (const c of collections) {
         try { await col(c).drop(); } catch {}
       }
@@ -584,7 +661,7 @@ async function resolveAction(action: string, data: any, user: any) {
 }
 
 async function seedDemoData() {
-  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps'];
+  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps', 'mentor_chat_sessions', 'mentor_chat_messages', 'mentor_reports', 'mentor_nudges', 'student_interests', 'feed_items', 'feed_interactions'];
   for (const c of collections) {
     try { await col(c).drop(); } catch {}
   }
@@ -670,6 +747,23 @@ async function seedDemoData() {
     { activity_id: 'act_3', school_id: 'school_riverside', title: 'Sports Day 2026', description: 'Inter-house sports competition. Events: running, swimming, basketball.', date: '2026-03-17', location: 'Sports Ground', category: 'sports', rsvp_count: 0 },
   ];
   await col('activities').insertMany(activities);
+
+  // ─── Seed mentor & feed data ───────────────────────────────────────────
+  const studentInterests = [
+    { student_id: 'user_alex', school_id: 'school_riverside', interests: ['coding', 'mathematics', 'robotics', 'gaming'], updated_at: now },
+    { student_id: 'user_maya', school_id: 'school_riverside', interests: ['reading', 'art', 'writing', 'music'], updated_at: now },
+    { student_id: 'user_noah', school_id: 'school_riverside', interests: ['sports', 'science', 'photography'], updated_at: now },
+  ];
+  await col('student_interests').insertMany(studentInterests);
+
+  const feedItems = [
+    { item_id: 'feed_1', school_id: 'school_riverside', title: 'Build Your First Robot with Arduino', description: 'Step-by-step guide to building a simple obstacle-avoiding robot. Perfect for beginners interested in robotics and coding.', url: 'https://www.youtube.com/results?search_query=arduino+robot+tutorial', image_url: null, category: 'project', tags: ['robotics', 'coding', 'science'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_2', school_id: 'school_riverside', title: 'The Math Behind Music: Exploring Patterns', description: 'Discover how mathematical ratios create musical harmony. A fascinating bridge between two seemingly different worlds.', url: 'https://www.khanacademy.org/math', image_url: null, category: 'academic', tags: ['mathematics', 'music', 'science'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_3', school_id: 'school_riverside', title: 'Creative Writing Workshop: Short Story Masterclass', description: 'Learn the craft of short story writing from published authors. Includes writing prompts and peer review tips.', url: 'https://www.coursera.org/courses?query=creative+writing', image_url: null, category: 'skill', tags: ['writing', 'reading', 'art'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_4', school_id: 'school_riverside', title: 'Physics of Sports: Why Curved Balls Curve', description: 'Explore the science behind your favorite sports. From the Magnus effect in football to the physics of a slam dunk.', url: 'https://www.youtube.com/results?search_query=physics+of+sports', image_url: null, category: 'hobby', tags: ['sports', 'science', 'physics'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_5', school_id: 'school_riverside', title: 'Learn Python: 30-Day Challenge for Students', description: 'A structured daily challenge to learn Python programming from scratch. Build real projects by the end of the month.', url: 'https://www.codecademy.com/learn/learn-python-3', image_url: null, category: 'skill', tags: ['coding', 'mathematics', 'science'], source: 'ai_generated', created_at: now },
+  ];
+  await col('feed_items').insertMany(feedItems);
 
   return { data: { message: 'Demo data seeded successfully', school: 'Riverside Academy', users: users.length } };
 }

@@ -25,9 +25,13 @@ router.post('/user/state', authMiddleware, async (req: Request, res: Response) =
     // Role-specific summary counts for app chrome (badges, indicators)
     switch (user.role) {
       case 'student': {
-        const activeGoals = await col('goals').countDocuments({ student_id: user.user_id, status: { $ne: 'completed' } });
-        const unreadAnn = await col('announcements').countDocuments({ school_id: user.school_id });
-        state.badges = { active_goals: activeGoals, announcements: unreadAnn };
+        const [activeGoals, unreadAnn, unreadNudges, chatSessions] = await Promise.all([
+          col('goals').countDocuments({ student_id: user.user_id, status: { $ne: 'completed' } }),
+          col('announcements').countDocuments({ school_id: user.school_id }),
+          col('mentor_nudges').countDocuments({ student_id: user.user_id, is_read: false }),
+          col('mentor_chat_sessions').countDocuments({ student_id: user.user_id }),
+        ]);
+        state.badges = { active_goals: activeGoals, announcements: unreadAnn, unread_nudges: unreadNudges, chat_sessions: chatSessions };
         break;
       }
       case 'teacher': {

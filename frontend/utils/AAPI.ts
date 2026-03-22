@@ -437,11 +437,17 @@ export const PageURI = {
   STUDENT_GRADES: 'student/grades',
   STUDENT_GOALS: 'student/goals',
   STUDENT_SCHEDULE: 'student/schedule',
+  STUDENT_MENTOR_CHAT: 'student/mentor/chat',
+  STUDENT_MENTOR_CHAT_MESSAGES: 'student/mentor/chat/messages',
+  STUDENT_MENTOR_DASHBOARD: 'student/mentor/dashboard',
+  STUDENT_FEED: 'student/feed',
 
   TEACHER_DASHBOARD: 'teacher/dashboard',
   TEACHER_ATTENDANCE: 'teacher/attendance',
   TEACHER_GOALS: 'teacher/goals',
   TEACHER_SCHEDULE: 'teacher/schedule',
+  TEACHER_MENTOR_OVERVIEW: 'teacher/mentor/overview',
+  TEACHER_MENTOR_STUDENT: 'teacher/mentor/student',
 
   PARENT_DASHBOARD: 'parent/dashboard',
   PARENT_SCHEDULE: 'parent/schedule',
@@ -491,6 +497,16 @@ export const Action = {
   USER_CREATE: 'user/create',
   USER_UPDATE: 'user/update',
   USER_DELETE: 'user/delete',
+
+  MENTOR_CHAT_NEW_SESSION: 'mentor/chat/new_session',
+  MENTOR_CHAT_SEND: 'mentor/chat/send',
+  MENTOR_REPORT_GENERATE: 'mentor/report/generate',
+  MENTOR_NUDGE_READ: 'mentor/nudge/read',
+  MENTOR_NUDGE_GENERATE: 'mentor/nudge/generate',
+
+  STUDENT_INTERESTS_UPDATE: 'student/interests/update',
+  FEED_INTERACT: 'feed/interact',
+  FEED_GENERATE: 'feed/generate',
 
   DATA_SEED: 'data/seed',
   DATA_RESET: 'data/reset',

@@ -6,6 +6,7 @@ import { PORT } from './config';
 import { connectDB, col } from './db';
 import { authMiddleware, hashPassword, verifyPassword, createToken, AuthUser } from './auth';
 import { shortId, clean, cleanList } from './utils';
+import { startScheduler } from './scheduler';
 
 // ─── Consolidated route modules ──────────────────────────────────────────────
 import pageFetchRouter from './routes/pageFetch';
@@ -142,7 +143,7 @@ router.post('/auth/google/callback', async (req: Request, res: Response) => {
 
 // ─── Seed Demo Data ─────────────────────────────────────────────────────────────
 router.post('/seed', async (_req: Request, res: Response) => {
-  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps'];
+  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps', 'mentor_chat_sessions', 'mentor_chat_messages', 'mentor_reports', 'mentor_nudges', 'student_interests', 'feed_items', 'feed_interactions'];
   for (const c of collections) {
     try { await col(c).drop(); } catch {}
   }
@@ -229,12 +230,29 @@ router.post('/seed', async (_req: Request, res: Response) => {
   ];
   await col('activities').insertMany(activities);
 
+  // Seed mentor & feed data
+  const studentInterests = [
+    { student_id: 'user_alex', school_id: 'school_riverside', interests: ['coding', 'mathematics', 'robotics', 'gaming'], updated_at: now },
+    { student_id: 'user_maya', school_id: 'school_riverside', interests: ['reading', 'art', 'writing', 'music'], updated_at: now },
+    { student_id: 'user_noah', school_id: 'school_riverside', interests: ['sports', 'science', 'photography'], updated_at: now },
+  ];
+  await col('student_interests').insertMany(studentInterests);
+
+  const feedItems = [
+    { item_id: 'feed_1', school_id: 'school_riverside', title: 'Build Your First Robot with Arduino', description: 'Step-by-step guide to building a simple obstacle-avoiding robot. Perfect for beginners interested in robotics and coding.', url: 'https://www.youtube.com/results?search_query=arduino+robot+tutorial', image_url: null, category: 'project', tags: ['robotics', 'coding', 'science'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_2', school_id: 'school_riverside', title: 'The Math Behind Music: Exploring Patterns', description: 'Discover how mathematical ratios create musical harmony. A fascinating bridge between two seemingly different worlds.', url: 'https://www.khanacademy.org/math', image_url: null, category: 'academic', tags: ['mathematics', 'music', 'science'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_3', school_id: 'school_riverside', title: 'Creative Writing Workshop: Short Story Masterclass', description: 'Learn the craft of short story writing from published authors. Includes writing prompts and peer review tips.', url: 'https://www.coursera.org/courses?query=creative+writing', image_url: null, category: 'skill', tags: ['writing', 'reading', 'art'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_4', school_id: 'school_riverside', title: 'Physics of Sports: Why Curved Balls Curve', description: 'Explore the science behind your favorite sports. From the Magnus effect in football to the physics of a slam dunk.', url: 'https://www.youtube.com/results?search_query=physics+of+sports', image_url: null, category: 'hobby', tags: ['sports', 'science', 'physics'], source: 'ai_generated', created_at: now },
+    { item_id: 'feed_5', school_id: 'school_riverside', title: 'Learn Python: 30-Day Challenge for Students', description: 'A structured daily challenge to learn Python programming from scratch. Build real projects by the end of the month.', url: 'https://www.codecademy.com/learn/learn-python-3', image_url: null, category: 'skill', tags: ['coding', 'mathematics', 'science'], source: 'ai_generated', created_at: now },
+  ];
+  await col('feed_items').insertMany(feedItems);
+
   res.json({ message: 'Demo data seeded successfully', school: 'Riverside Academy', users: users.length });
 });
 
 // ─── Reset ──────────────────────────────────────────────────────────────────────
 router.post('/reset', async (_req: Request, res: Response) => {
-  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps'];
+  const collections = ['schools', 'users', 'grades', 'attendance', 'goals', 'schedule_slots', 'bookings', 'announcements', 'activities', 'activity_rsvps', 'mentor_chat_sessions', 'mentor_chat_messages', 'mentor_reports', 'mentor_nudges', 'student_interests', 'feed_items', 'feed_interactions'];
   for (const c of collections) {
     try { await col(c).drop(); } catch {}
   }
@@ -888,6 +906,7 @@ async function start() {
   await connectDB();
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`EduBridge API (TypeScript/Express.js) running on http://0.0.0.0:${PORT}`);
+    startScheduler();
   });
 }
 
