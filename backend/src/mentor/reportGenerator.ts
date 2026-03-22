@@ -1,5 +1,5 @@
-import { col } from '../db';
-import { shortId } from '../utils';
+import { mentorRepo } from '../repos/mentorRepo';
+import { shortId } from '../shared/helpers';
 import { getProvider } from '../llm/provider';
 import { buildReportPrompt } from '../llm/prompts/mentor';
 import { analyzeStudent, StudentAnalytics } from './analyticsEngine';
@@ -54,8 +54,9 @@ export async function generateReport(
     summary,
   };
 
-  await col('mentor_reports').insertOne(reportDoc);
-  const { _id, ...clean } = reportDoc as any;
+  await mentorRepo.insertReport(reportDoc);
+  const { ...clean } = reportDoc as any;
+  delete clean._id;
   return clean;
 }
 

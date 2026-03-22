@@ -1,5 +1,5 @@
-import { col } from '../db';
-import { shortId } from '../utils';
+import { mentorRepo } from '../repos/mentorRepo';
+import { shortId } from '../shared/helpers';
 import { getProvider } from '../llm/provider';
 import { buildChatMessages } from './contextBuilder';
 
@@ -12,24 +12,16 @@ export async function createChatSession(studentId: string, schoolId: string, tit
     created_at: new Date(),
     last_message_at: new Date(),
   };
-  await col('mentor_chat_sessions').insertOne(sessionDoc);
+  await mentorRepo.insertSession(sessionDoc);
   return sessionDoc;
 }
 
 export async function listChatSessions(studentId: string, schoolId: string) {
-  return col('mentor_chat_sessions')
-    .find({ student_id: studentId, school_id: schoolId })
-    .sort({ last_message_at: -1 })
-    .project({ _id: 0 })
-    .toArray();
+  return mentorRepo.findSessions(studentId, schoolId);
 }
 
 export async function getSessionMessages(sessionId: string, studentId: string) {
-  return col('mentor_chat_messages')
-    .find({ session_id: sessionId, student_id: studentId })
-    .sort({ created_at: 1 })
-    .project({ _id: 0 })
-    .toArray();
+  return mentorRepo.findMessages(sessionId, studentId);
 }
 
 export async function sendMessage(
@@ -48,7 +40,7 @@ export async function sendMessage(
     metadata: {},
     created_at: new Date(),
   };
-  await col('mentor_chat_messages').insertOne(userMsg);
+  await mentorRepo.insertMessage(userMsg);
 
   const messages = await buildChatMessages(sessionId, studentId, schoolId, content);
   const provider = await getProvider();
@@ -64,21 +56,14 @@ export async function sendMessage(
     metadata: {},
     created_at: new Date(),
   };
-  await col('mentor_chat_messages').insertOne(assistantMsg);
+  await mentorRepo.insertMessage(assistantMsg);
 
-  await col('mentor_chat_sessions').updateOne(
-    { session_id: sessionId },
-    { $set: { last_message_at: new Date() } },
-  );
+  await mentorRepo.updateSession(sessionId, { last_message_at: new Date() });
 
-  // Auto-title the session based on first message
-  const session = await col('mentor_chat_sessions').findOne({ session_id: sessionId });
+  const session = await mentorRepo.findSessionById(sessionId);
   if (session?.title === 'New Chat') {
     const title = content.length > 50 ? content.slice(0, 47) + '...' : content;
-    await col('mentor_chat_sessions').updateOne(
-      { session_id: sessionId },
-      { $set: { title } },
-    );
+    await mentorRepo.updateSession(sessionId, { title });
   }
 
   return reply;

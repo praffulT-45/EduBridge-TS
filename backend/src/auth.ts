@@ -5,14 +5,7 @@ import { JWT_SECRET, JWT_EXPIRY_DAYS } from './config';
 import { col } from './db';
 import type { UserRoleValue } from '@edubridge/aapi-models';
 
-export interface AuthUser {
-  user_id: string;
-  role: UserRoleValue;
-  school_id: string;
-  name: string;
-  email: string;
-  [key: string]: any;
-}
+export type { AuthUser } from './shared/types';
 
 export function hashPassword(password: string): string {
   return bcrypt.hashSync(password, 12);
@@ -40,17 +33,14 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     const payload: any = jwt.verify(token, JWT_SECRET);
     const user = await col('users').findOne({ user_id: payload.sub }) as any;
     if (!user) return res.status(401).json({ detail: 'User not found' });
-    (req as any).user = user;
+    const { _id, password_hash, ...safeUser } = user;
+    (req as any).user = safeUser;
     next();
   } catch {
     return res.status(401).json({ detail: 'Invalid or expired token' });
   }
 }
 
-/**
- * Attaches user to req if valid token is present, but does not block unauthenticated requests.
- * Used for endpoints that handle both public and authenticated actions.
- */
 export async function optionalAuthMiddleware(req: Request, _res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -59,8 +49,11 @@ export async function optionalAuthMiddleware(req: Request, _res: Response, next:
   try {
     const token = authHeader.split(' ')[1];
     const payload: any = jwt.verify(token, JWT_SECRET);
-    const user = await col('users').findOne({ user_id: payload.sub });
-    if (user) (req as any).user = user;
+    const user = await col('users').findOne({ user_id: payload.sub }) as any;
+    if (user) {
+      const { _id, password_hash, ...safeUser } = user;
+      (req as any).user = safeUser;
+    }
   } catch {
     // Token invalid — proceed without user
   }

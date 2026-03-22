@@ -1,9 +1,12 @@
-import { col } from '../db';
-import { shortId } from '../utils';
+import { goalRepo } from '../repos/goalRepo';
+import { attendanceRepo } from '../repos/attendanceRepo';
+import { gradeRepo } from '../repos/gradeRepo';
+import { mentorRepo } from '../repos/mentorRepo';
+import { shortId } from '../shared/helpers';
 
 export type NudgeType = 'progress_check' | 'goal_reminder' | 'attendance_alert' | 'encouragement';
 
-interface Nudge {
+export interface Nudge {
   nudge_id: string;
   student_id: string;
   school_id: string;
@@ -17,14 +20,13 @@ export async function generateNudgesForStudent(studentId: string, schoolId: stri
   const nudges: Nudge[] = [];
 
   const [goals, attendance, grades] = await Promise.all([
-    col('goals').find({ student_id: studentId, school_id: schoolId, status: { $ne: 'completed' } }).project({ _id: 0 }).toArray(),
-    col('attendance').find({ student_id: studentId, school_id: schoolId }).project({ _id: 0 }).toArray(),
-    col('grades').find({ student_id: studentId, school_id: schoolId }).sort({ created_at: -1 }).limit(5).project({ _id: 0 }).toArray(),
+    goalRepo.findActiveByStudent(studentId, schoolId),
+    attendanceRepo.findByStudent(studentId, schoolId),
+    gradeRepo.findRecentByStudent(studentId, schoolId, 5),
   ]);
 
   const now = new Date();
 
-  // Overdue goals
   for (const goal of goals) {
     if (goal.target_date && new Date(goal.target_date) < now) {
       nudges.push(makeNudge(studentId, schoolId, 'goal_reminder',
@@ -32,7 +34,6 @@ export async function generateNudgesForStudent(studentId: string, schoolId: stri
     }
   }
 
-  // Stalled goals (no progress in a while)
   for (const goal of goals) {
     if (goal.progress > 0 && goal.progress < 100 && goal.target_date) {
       const daysLeft = Math.ceil((new Date(goal.target_date).getTime() - now.getTime()) / 86400000);
@@ -43,56 +44,37 @@ export async function generateNudgesForStudent(studentId: string, schoolId: stri
     }
   }
 
-  // Attendance alerts
-  const presentCount = attendance.filter(a => a.status === 'present').length;
+  const presentCount = attendance.filter((a: any) => a.status === 'present').length;
   const attRate = attendance.length > 0 ? (presentCount / attendance.length) * 100 : 100;
   if (attRate < 80 && attendance.length >= 5) {
     nudges.push(makeNudge(studentId, schoolId, 'attendance_alert',
       `Your attendance rate is ${Math.round(attRate)}%. Regular attendance makes a big difference — every day counts!`));
   }
 
-  // Encouragement for good recent grades
   if (grades.length > 0) {
-    const recentAvg = grades.reduce((s, g) => s + (g.score / g.max_score) * 100, 0) / grades.length;
+    const recentAvg = grades.reduce((s: number, g: any) => s + (g.score / g.max_score) * 100, 0) / grades.length;
     if (recentAvg >= 85) {
       nudges.push(makeNudge(studentId, schoolId, 'encouragement',
         `Amazing work! Your recent grades average ${Math.round(recentAvg)}%. Keep up the excellent effort!`));
     }
   }
 
-  // Dedupe: don't send same type twice in 24h
-  const recentNudges = await col('mentor_nudges')
-    .find({
-      student_id: studentId,
-      created_at: { $gte: new Date(Date.now() - 24 * 3600000) },
-    })
-    .project({ type: 1 })
-    .toArray();
-  const recentTypes = new Set(recentNudges.map(n => n.type));
+  const recentNudges = await mentorRepo.findRecentNudgeTypes(studentId, new Date(Date.now() - 24 * 3600000));
+  const recentTypes = new Set(recentNudges.map((n: any) => n.type));
 
   const freshNudges = nudges.filter(n => !recentTypes.has(n.type));
 
-  if (freshNudges.length > 0) {
-    await col('mentor_nudges').insertMany(freshNudges);
-  }
+  await mentorRepo.insertNudges(freshNudges);
 
   return freshNudges;
 }
 
 export async function getUnreadNudges(studentId: string, schoolId: string) {
-  return col('mentor_nudges')
-    .find({ student_id: studentId, school_id: schoolId, is_read: false })
-    .sort({ created_at: -1 })
-    .limit(10)
-    .project({ _id: 0 })
-    .toArray();
+  return mentorRepo.findUnreadNudges(studentId, schoolId);
 }
 
 export async function markNudgeRead(nudgeId: string, studentId: string) {
-  await col('mentor_nudges').updateOne(
-    { nudge_id: nudgeId, student_id: studentId },
-    { $set: { is_read: true } },
-  );
+  await mentorRepo.markNudgeRead(nudgeId, studentId);
 }
 
 function makeNudge(studentId: string, schoolId: string, type: NudgeType, content: string): Nudge {

@@ -1,4 +1,9 @@
-import { col } from '../db';
+import { userRepo } from '../repos/userRepo';
+import { gradeRepo } from '../repos/gradeRepo';
+import { goalRepo } from '../repos/goalRepo';
+import { attendanceRepo } from '../repos/attendanceRepo';
+import { announcementRepo } from '../repos/announcementRepo';
+import { mentorRepo } from '../repos/mentorRepo';
 import { LLMMessage } from '../llm/provider';
 import { buildMentorSystemPrompt } from '../llm/prompts/mentor';
 
@@ -12,18 +17,18 @@ export interface StudentContext {
 
 export async function buildStudentContext(studentId: string, schoolId: string): Promise<StudentContext> {
   const [user, grades, goals, allAtt, announcements] = await Promise.all([
-    col('users').findOne({ user_id: studentId }),
-    col('grades').find({ student_id: studentId, school_id: schoolId }).project({ _id: 0 }).toArray(),
-    col('goals').find({ student_id: studentId, school_id: schoolId, status: { $ne: 'completed' } }).project({ _id: 0 }).toArray(),
-    col('attendance').find({ student_id: studentId, school_id: schoolId }).project({ _id: 0 }).toArray(),
-    col('announcements').find({ school_id: schoolId }).sort({ date: -1 }).limit(3).project({ _id: 0 }).toArray(),
+    userRepo.findById(studentId),
+    gradeRepo.findByStudent(studentId, schoolId),
+    goalRepo.findActiveByStudent(studentId, schoolId),
+    attendanceRepo.findByStudent(studentId, schoolId),
+    announcementRepo.findRecentBySchool(schoolId, 3),
   ]);
 
-  const present = allAtt.filter(a => a.status === 'present').length;
+  const present = allAtt.filter((a: any) => a.status === 'present').length;
   const rate = allAtt.length > 0 ? Math.round((present / allAtt.length) * 100 * 10) / 10 : 0;
 
   return {
-    studentName: user?.name || 'Student',
+    studentName: (user as any)?.name || 'Student',
     grades,
     goals,
     attendance: { total: allAtt.length, present, rate },
@@ -47,18 +52,12 @@ export async function buildChatMessages(
     recentAnnouncements: context.recentAnnouncements,
   });
 
-  const recentMessages = await col('mentor_chat_messages')
-    .find({ session_id: sessionId })
-    .sort({ created_at: -1 })
-    .limit(20)
-    .project({ _id: 0, role: 1, content: 1 })
-    .toArray();
-
+  const recentMessages = await mentorRepo.findRecentMessages(sessionId, 20);
   recentMessages.reverse();
 
   const messages: LLMMessage[] = [
     { role: 'system', content: systemPrompt },
-    ...recentMessages.map(m => ({
+    ...recentMessages.map((m: any) => ({
       role: m.role as 'user' | 'assistant',
       content: m.content,
     })),

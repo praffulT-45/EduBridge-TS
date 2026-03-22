@@ -1,4 +1,7 @@
-import { col } from '../db';
+import { userRepo } from '../repos/userRepo';
+import { gradeRepo } from '../repos/gradeRepo';
+import { goalRepo } from '../repos/goalRepo';
+import { attendanceRepo } from '../repos/attendanceRepo';
 
 export interface GradeTrend {
   subject: string;
@@ -34,17 +37,17 @@ function computeTrend(scores: number[]): 'improving' | 'declining' | 'stable' {
 
 export async function analyzeStudent(studentId: string, schoolId: string): Promise<StudentAnalytics> {
   const [student, grades, goals, attendance] = await Promise.all([
-    col('users').findOne({ user_id: studentId }),
-    col('grades').find({ student_id: studentId, school_id: schoolId }).sort({ created_at: 1 }).project({ _id: 0 }).toArray(),
-    col('goals').find({ student_id: studentId, school_id: schoolId }).project({ _id: 0 }).toArray(),
-    col('attendance').find({ student_id: studentId, school_id: schoolId }).project({ _id: 0 }).toArray(),
+    userRepo.findById(studentId),
+    gradeRepo.findByStudentSorted(studentId, schoolId),
+    goalRepo.findByStudent(studentId, schoolId),
+    attendanceRepo.findByStudent(studentId, schoolId),
   ]);
 
   const overallAvg = grades.length > 0
-    ? Math.round(grades.reduce((s, g) => s + (g.score / g.max_score) * 100, 0) / grades.length * 10) / 10
+    ? Math.round(grades.reduce((s: number, g: any) => s + (g.score / g.max_score) * 100, 0) / grades.length * 10) / 10
     : 0;
 
-  const presentCount = attendance.filter(a => a.status === 'present').length;
+  const presentCount = attendance.filter((a: any) => a.status === 'present').length;
   const attendanceRate = attendance.length > 0
     ? Math.round((presentCount / attendance.length) * 100 * 10) / 10
     : 0;
@@ -72,9 +75,9 @@ export async function analyzeStudent(studentId: string, schoolId: string): Promi
   const weaknesses = subjectAverages.filter(s => s.avg < 70).map(s => s.subject);
 
   const now = new Date();
-  const activeGoals = goals.filter(g => g.status !== 'completed');
-  const completedGoals = goals.filter(g => g.status === 'completed');
-  const overdueGoals = activeGoals.filter(g => g.target_date && new Date(g.target_date) < now);
+  const activeGoals = goals.filter((g: any) => g.status !== 'completed');
+  const completedGoals = goals.filter((g: any) => g.status === 'completed');
+  const overdueGoals = activeGoals.filter((g: any) => g.target_date && new Date(g.target_date) < now);
 
   const goalStats = {
     completed: completedGoals.length,
@@ -84,7 +87,7 @@ export async function analyzeStudent(studentId: string, schoolId: string): Promi
   };
 
   // Peer percentile calculation
-  const peerGrades = await col('grades').find({ school_id: schoolId }).project({ _id: 0 }).toArray();
+  const peerGrades = await gradeRepo.findBySchool(schoolId);
   const peerAverages = new Map<string, { total: number; count: number }>();
   for (const g of peerGrades) {
     const entry = peerAverages.get(g.student_id) || { total: 0, count: 0 };
@@ -118,7 +121,7 @@ export async function analyzeStudent(studentId: string, schoolId: string): Promi
 
   return {
     studentId,
-    studentName: student?.name || 'Student',
+    studentName: (student as any)?.name || 'Student',
     overallAverage: overallAvg,
     attendanceRate,
     gradesTrend,
@@ -132,10 +135,6 @@ export async function analyzeStudent(studentId: string, schoolId: string): Promi
 }
 
 export async function analyzeAllStudents(schoolId: string): Promise<StudentAnalytics[]> {
-  const students = await col('users')
-    .find({ school_id: schoolId, role: 'student' })
-    .project({ _id: 0, user_id: 1 })
-    .toArray();
-
-  return Promise.all(students.map(s => analyzeStudent(s.user_id, schoolId)));
+  const students = await userRepo.findStudentIdsBySchool(schoolId);
+  return Promise.all(students.map((s: any) => analyzeStudent(s.user_id, schoolId)));
 }

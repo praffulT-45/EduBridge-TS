@@ -1,5 +1,5 @@
-import { col } from '../db';
-import { shortId } from '../utils';
+import { feedRepo } from '../repos/feedRepo';
+import { shortId } from '../shared/helpers';
 import { getProvider } from '../llm/provider';
 import { buildFeedGenerationPrompt } from '../llm/prompts/mentor';
 
@@ -7,13 +7,8 @@ export async function generateFeedItems(schoolId: string, interests?: string[], 
   const targetInterests = interests || await getPopularInterests(schoolId);
   const targetSubjects = subjects || ['Mathematics', 'Science', 'English', 'History', 'Art'];
 
-  const recentItems = await col('feed_items')
-    .find({ school_id: schoolId })
-    .sort({ created_at: -1 })
-    .limit(5)
-    .project({ title: 1 })
-    .toArray();
-  const recentTitles = recentItems.map(i => i.title);
+  const recentItems = await feedRepo.findRecentTitles(schoolId, 5);
+  const recentTitles = recentItems.map((i: any) => i.title);
 
   const provider = await getProvider();
   const prompt = buildFeedGenerationPrompt({
@@ -50,11 +45,9 @@ export async function generateFeedItems(schoolId: string, interests?: string[], 
     created_at: new Date(),
   })).filter(d => d.title && d.description);
 
-  if (docs.length > 0) {
-    await col('feed_items').insertMany(docs);
-  }
+  await feedRepo.insertManyItems(docs);
 
-  return docs.map(({ ...d }) => {
+  return docs.map(d => {
     const { ...clean } = d as any;
     delete clean._id;
     return clean;
@@ -62,14 +55,11 @@ export async function generateFeedItems(schoolId: string, interests?: string[], 
 }
 
 async function getPopularInterests(schoolId: string): Promise<string[]> {
-  const allInterests = await col('student_interests')
-    .find({ school_id: schoolId })
-    .project({ interests: 1 })
-    .toArray();
+  const allInterests = await feedRepo.findAllInterestsBySchool(schoolId);
 
   const counts = new Map<string, number>();
   for (const doc of allInterests) {
-    for (const interest of doc.interests || []) {
+    for (const interest of (doc as any).interests || []) {
       counts.set(interest, (counts.get(interest) || 0) + 1);
     }
   }

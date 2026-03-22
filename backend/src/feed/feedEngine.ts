@@ -1,79 +1,40 @@
-import { col } from '../db';
-import { shortId } from '../utils';
+import { feedRepo } from '../repos/feedRepo';
 
 export async function getStudentInterests(studentId: string, schoolId: string) {
-  const doc = await col('student_interests').findOne({ student_id: studentId, school_id: schoolId });
-  return doc?.interests || [];
+  const doc = await feedRepo.findInterests(studentId, schoolId);
+  return (doc as any)?.interests || [];
 }
 
 export async function updateStudentInterests(studentId: string, schoolId: string, interests: string[]) {
-  await col('student_interests').updateOne(
-    { student_id: studentId, school_id: schoolId },
-    {
-      $set: {
-        interests,
-        updated_at: new Date(),
-      },
-      $setOnInsert: {
-        student_id: studentId,
-        school_id: schoolId,
-      },
-    },
-    { upsert: true },
-  );
+  await feedRepo.upsertInterests(studentId, schoolId, interests);
 }
 
 export async function getPersonalizedFeed(studentId: string, schoolId: string, limit = 20) {
   const interests = await getStudentInterests(studentId, schoolId);
 
-  const dismissed = await col('feed_interactions')
-    .find({ student_id: studentId, action: 'dismissed' })
-    .project({ item_id: 1 })
-    .toArray();
-  const dismissedIds = new Set(dismissed.map(d => d.item_id));
+  const dismissed = await feedRepo.findDismissedItems(studentId);
+  const dismissedIds = new Set(dismissed.map((d: any) => d.item_id));
 
   let items: any[];
 
   if (interests.length > 0) {
-    items = await col('feed_items')
-      .find({
-        school_id: schoolId,
-        tags: { $in: interests },
-      })
-      .sort({ created_at: -1 })
-      .limit(limit * 2)
-      .project({ _id: 0 })
-      .toArray();
+    items = await feedRepo.findItemsByTags(schoolId, interests, limit * 2);
 
     if (items.length < limit) {
-      const existingIds = new Set(items.map(i => i.item_id));
-      const more = await col('feed_items')
-        .find({ school_id: schoolId, item_id: { $nin: Array.from(existingIds) } })
-        .sort({ created_at: -1 })
-        .limit(limit - items.length)
-        .project({ _id: 0 })
-        .toArray();
+      const existingIds = items.map((i: any) => i.item_id);
+      const more = await feedRepo.findItemsExcluding(schoolId, existingIds, limit - items.length);
       items = [...items, ...more];
     }
   } else {
-    items = await col('feed_items')
-      .find({ school_id: schoolId })
-      .sort({ created_at: -1 })
-      .limit(limit)
-      .project({ _id: 0 })
-      .toArray();
+    items = await feedRepo.findItemsBySchool(schoolId, limit);
   }
 
-  items = items.filter(i => !dismissedIds.has(i.item_id));
+  items = items.filter((i: any) => !dismissedIds.has(i.item_id));
 
-  // Attach interaction status for this student
-  const liked = await col('feed_interactions')
-    .find({ student_id: studentId, action: { $in: ['liked', 'saved'] } })
-    .project({ item_id: 1, action: 1 })
-    .toArray();
-  const interactionMap = new Map(liked.map(l => [l.item_id, l.action]));
+  const liked = await feedRepo.findLikedSavedItems(studentId);
+  const interactionMap = new Map(liked.map((l: any) => [l.item_id, l.action]));
 
-  return items.slice(0, limit).map(item => ({
+  return items.slice(0, limit).map((item: any) => ({
     ...item,
     user_interaction: interactionMap.get(item.item_id) || null,
   }));
@@ -84,12 +45,5 @@ export async function recordFeedInteraction(
   itemId: string,
   action: 'viewed' | 'liked' | 'saved' | 'dismissed',
 ) {
-  await col('feed_interactions').updateOne(
-    { student_id: studentId, item_id: itemId },
-    {
-      $set: { action, created_at: new Date() },
-      $setOnInsert: { student_id: studentId, item_id: itemId },
-    },
-    { upsert: true },
-  );
+  await feedRepo.upsertInteraction(studentId, itemId, action);
 }
