@@ -9,8 +9,9 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { GraduationCap, User, Mail, Lock, ChevronDown } from 'lucide-react-native';
 import { usePublicPageFetch, PageURI } from '../../utils/AAPI';
+import { ALL_USER_ROLES, type UserRoleValue } from '@edubridge/aapi-models';
 
-const ROLES = ['student', 'parent', 'teacher', 'admin'] as const;
+const ROLES = ALL_USER_ROLES;
 
 export default function Register() {
   const { colors, spacing, radius } = useTheme();
@@ -20,7 +21,7 @@ export default function Register() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<'student' | 'parent' | 'teacher' | 'admin'>('student');
+  const [role, setRole] = useState<UserRoleValue>('student');
   const [schoolId, setSchoolId] = useState('');
   const [loading, setLoading] = useState(false);
   const [showRoles, setShowRoles] = useState(false);

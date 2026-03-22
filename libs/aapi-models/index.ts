@@ -10,6 +10,8 @@
  *  EduBridge's education domain.
  */
 
+import type { UserRoleValue, TenantTypeValue, TenantSubscription } from './tenant';
+
 // ═════════════════════════════════════════════════════════════════════════════
 // ResponseWrapper — top-level envelope for every API response
 // ═════════════════════════════════════════════════════════════════════════════
@@ -30,7 +32,7 @@ export interface SessionResponse {
   userId?: string;
   name?: string;
   email?: string;
-  role?: string;
+  role?: UserRoleValue;
   schoolId?: string;
   isLoggedIn: boolean;
   ts: number;
@@ -122,7 +124,7 @@ export interface UserProfile {
   user_id: string;
   email: string;
   name: string;
-  role: 'student' | 'parent' | 'teacher' | 'admin';
+  role: UserRoleValue;
   school_id: string;
   picture?: string;
   subject?: string;
@@ -136,10 +138,13 @@ export interface SchoolProfile {
   brand_secondary: string;
   short_name?: string;
   logo_url?: string;
+  tenantType?: TenantTypeValue;
+  subscription?: TenantSubscription;
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
-// Re-export action types so consumers only need `@edubridge/aapi-models`
+// Re-export action & tenant types so consumers only need `@edubridge/aapi-models`
 // ═════════════════════════════════════════════════════════════════════════════
 
 export * from './actions';
+export * from './tenant';

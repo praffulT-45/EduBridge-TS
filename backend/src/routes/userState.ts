@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../auth';
 import { col } from '../db';
-import { clean } from '../utils';
+import { clean, getTierFeatures } from '../utils';
 import type { ResponseWrapper, UserStateApiResponse, UserStateRequest, SessionResponse } from '@edubridge/aapi-models';
 
 const router = Router();
@@ -61,11 +61,17 @@ router.post('/user/state', authMiddleware, async (req: Request, res: Response) =
       }
     }
 
+    const cleanedSchool = clean(school) as any;
+    const tierFeatures = getTierFeatures(school);
+
     const response: UserStateApiResponse = {
       user: userData,
-      school: clean(school) as any,
+      school: cleanedSchool,
       badges,
-      meta: { authenticated: true },
+      meta: {
+        authenticated: true,
+        tierFeatures,
+      },
       ttl: 60_000,
     };
 

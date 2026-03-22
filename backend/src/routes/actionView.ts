@@ -2,13 +2,14 @@ import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { optionalAuthMiddleware, hashPassword, verifyPassword, createToken } from '../auth';
 import { col } from '../db';
-import { shortId, clean, AppError, requireRole } from '../utils';
+import { shortId, clean, AppError, requireRole, requireTierFeature } from '../utils';
 import { createChatSession, sendMessage } from '../mentor/chatEngine';
 import { generateReport } from '../mentor/reportGenerator';
 import { markNudgeRead, generateNudgesForStudent } from '../mentor/nudgeEngine';
 import { updateStudentInterests, recordFeedInteraction } from '../feed/feedEngine';
 import { generateFeedItems } from '../feed/feedGenerator';
 import type { ResponseWrapper, ActionPageResponse, ActionPageRequest, SessionResponse, ActionTypeValue } from '@edubridge/aapi-models';
+import { TenantType, TenantTier } from '@edubridge/aapi-models';
 
 const router = Router();
 
@@ -52,7 +53,8 @@ router.post('/action/view', optionalAuthMiddleware, async (req: Request, res: Re
   if (!action) return res.status(400).json(wrapActionError(400, 'action is required'));
 
   try {
-    const result = await resolveAction(action, data, user);
+    const school = user ? await col('schools').findOne({ school_id: user.school_id }) : null;
+    const result = await resolveAction(action, data, user, school);
     res.json(wrapAction(result, user));
   } catch (err: any) {
     if (err instanceof AppError) return res.status(err.statusCode).json(wrapActionError(err.statusCode, err.message));
@@ -65,7 +67,7 @@ router.post('/action/view', optionalAuthMiddleware, async (req: Request, res: Re
 // ACTION RESOLVERS
 // ═════════════════════════════════════════════════════════════════════════════
 
-async function resolveAction(action: ActionTypeValue, data: any, user: any) {
+async function resolveAction(action: ActionTypeValue, data: any, user: any, school: any) {
   switch (action) {
 
     // ─── Auth (public) ───────────────────────────────────────────────────
@@ -608,12 +610,14 @@ async function resolveAction(action: ActionTypeValue, data: any, user: any) {
     // ─── Mentor Chat ─────────────────────────────────────────────────────
     case 'mentor/chat/new_session': {
       requireRole(user, 'student');
+      requireTierFeature(school, 'mentorChat');
       const session = await createChatSession(user.user_id, user.school_id, data.title);
       return { data: session };
     }
 
     case 'mentor/chat/send': {
       requireRole(user, 'student');
+      requireTierFeature(school, 'mentorChat');
       const { session_id, content } = data;
       if (!session_id || !content) throw new AppError(400, 'session_id and content required');
 
@@ -630,6 +634,7 @@ async function resolveAction(action: ActionTypeValue, data: any, user: any) {
     // ─── Mentor Reports & Nudges ──────────────────────────────────────────
     case 'mentor/report/generate': {
       requireRole(user, 'student', 'teacher');
+      requireTierFeature(school, 'mentorReports');
       const targetId = user.role === 'teacher' ? data.student_id : user.user_id;
       if (!targetId) throw new AppError(400, 'student_id required');
 
@@ -639,6 +644,7 @@ async function resolveAction(action: ActionTypeValue, data: any, user: any) {
 
     case 'mentor/nudge/read': {
       requireRole(user, 'student');
+      requireTierFeature(school, 'mentorNudges');
       const { nudge_id } = data;
       if (!nudge_id) throw new AppError(400, 'nudge_id required');
       await markNudgeRead(nudge_id, user.user_id);
@@ -647,6 +653,7 @@ async function resolveAction(action: ActionTypeValue, data: any, user: any) {
 
     case 'mentor/nudge/generate': {
       requireRole(user, 'student');
+      requireTierFeature(school, 'mentorNudges');
       const nudges = await generateNudgesForStudent(user.user_id, user.school_id);
       return { data: { nudges } };
     }
@@ -673,6 +680,7 @@ async function resolveAction(action: ActionTypeValue, data: any, user: any) {
 
     case 'feed/generate': {
       requireRole(user, 'admin');
+      requireTierFeature(school, 'aiFeedGeneration');
       const items = await generateFeedItems(user.school_id, data.interests, data.subjects);
       return { data: { items, count: items.length } };
     }
@@ -709,6 +717,13 @@ async function seedDemoData() {
     brand_secondary: '#818CF8',
     logo_url: null,
     address: '123 Education Lane, Springfield',
+    tenantType: TenantType.SCHOOL,
+    subscription: {
+      tier: TenantTier.AI_PLUS,
+      startsAt: new Date().toISOString(),
+      expiresAt: new Date(Date.now() + 365 * 86_400_000).toISOString(),
+      autoRenew: true,
+    },
   });
 
   const pw = hashPassword('pass123');

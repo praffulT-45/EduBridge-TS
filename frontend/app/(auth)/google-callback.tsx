@@ -1,8 +1,8 @@
 import React, { useEffect } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../../contexts/AuthContext';
+import MMKVStorage from '../../utils/MMKVStorage';
 import { useTheme } from '../../contexts/ThemeContext';
 
 export default function GoogleCallback() {
@@ -15,19 +15,18 @@ export default function GoogleCallback() {
   }, []);
 
   const handleCallback = async () => {
-    const sessionId = await AsyncStorage.getItem('pending_google_session');
+    const sessionId = MMKVStorage.getString('pending_google_session');
     if (!sessionId) {
       router.replace('/(auth)/login' as any);
       return;
     }
-    await AsyncStorage.removeItem('pending_google_session');
+    MMKVStorage.remove('pending_google_session');
     try {
       await googleLogin(sessionId);
-      // Auth context updates user, index.tsx will redirect
       router.replace('/' as any);
     } catch (e: any) {
       if (e.message?.includes('New Google users must provide role and school')) {
-        await AsyncStorage.setItem('google_session_pending', sessionId);
+        MMKVStorage.setString('google_session_pending', sessionId);
         router.replace({ pathname: '/(auth)/register', params: { mode: 'google' } } as any);
       } else {
         router.replace('/(auth)/login' as any);

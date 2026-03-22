@@ -3,10 +3,11 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { JWT_SECRET, JWT_EXPIRY_DAYS } from './config';
 import { col } from './db';
+import type { UserRoleValue } from '@edubridge/aapi-models';
 
 export interface AuthUser {
   user_id: string;
-  role: string;
+  role: UserRoleValue;
   school_id: string;
   name: string;
   email: string;
@@ -21,7 +22,7 @@ export function verifyPassword(password: string, hashed: string): boolean {
   return bcrypt.compareSync(password, hashed);
 }
 
-export function createToken(userId: string, role: string, schoolId: string): string {
+export function createToken(userId: string, role: UserRoleValue, schoolId: string): string {
   return jwt.sign(
     { sub: userId, role, school_id: schoolId },
     JWT_SECRET,

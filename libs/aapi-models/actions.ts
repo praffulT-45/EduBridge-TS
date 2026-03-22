@@ -14,6 +14,7 @@
  */
 
 import type { UserProfile, SchoolProfile } from './index';
+import type { UserRoleValue } from './tenant';
 
 // ═════════════════════════════════════════════════════════════════════════════
 // ActionType — string literal enum for all supported actions
@@ -100,7 +101,7 @@ export interface AuthRegisterRequest {
   email: string;
   password: string;
   name: string;
-  role: 'student' | 'parent' | 'teacher' | 'admin';
+  role: UserRoleValue;
   school_id: string;
   subject?: string;
   parent_id?: string;

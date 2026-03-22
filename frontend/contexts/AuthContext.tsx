@@ -1,27 +1,11 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTheme } from './ThemeContext';
 import { aapi, Action } from '../utils/AAPI';
+import MMKVStorage from '../utils/MMKVStorage';
+import type { UserProfile, SchoolProfile, AuthRegisterRequest } from '@edubridge/aapi-models';
 
-export interface User {
-  user_id: string;
-  email: string;
-  name: string;
-  role: 'student' | 'parent' | 'teacher' | 'admin';
-  school_id: string;
-  picture?: string;
-  subject?: string;
-  parent_id?: string;
-}
-
-export interface School {
-  school_id: string;
-  name: string;
-  brand_primary: string;
-  brand_secondary: string;
-  short_name?: string;
-  logo_url?: string;
-}
+export type User = UserProfile;
+export type School = SchoolProfile;
 
 interface AuthCtx {
   user: User | null;
@@ -29,22 +13,14 @@ interface AuthCtx {
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  register: (data: RegisterData) => Promise<void>;
+  register: (data: AuthRegisterRequest) => Promise<void>;
   googleLogin: (sessionId: string, role?: string, schoolId?: string) => Promise<void>;
-  logout: () => Promise<void>;
-}
-
-interface RegisterData {
-  email: string;
-  password: string;
-  name: string;
-  role: 'student' | 'parent' | 'teacher' | 'admin';
-  school_id: string;
+  logout: () => void;
 }
 
 const AuthContext = createContext<AuthCtx>({
   user: null, school: null, token: null, isLoading: true,
-  login: async () => {}, register: async () => {}, googleLogin: async () => {}, logout: async () => {},
+  login: async () => {}, register: async () => {}, googleLogin: async () => {}, logout: () => {},
 });
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
@@ -58,14 +34,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     loadStored();
   }, []);
 
-  const loadStored = async () => {
+  const loadStored = () => {
     try {
-      const [t, u, s] = await AsyncStorage.multiGet(['auth_token', 'auth_user', 'auth_school']);
-      if (t[1] && u[1]) {
-        const userData: User = JSON.parse(u[1]);
-        const schoolData: School | null = s[1] ? JSON.parse(s[1]) : null;
-        setToken(t[1]);
-        aapi.setToken(t[1]);
+      const tok = MMKVStorage.getString('auth_token');
+      const userJson = MMKVStorage.getString('auth_user');
+      const schoolJson = MMKVStorage.getString('auth_school');
+      if (tok && userJson) {
+        const userData: User = JSON.parse(userJson);
+        const schoolData: School | null = schoolJson ? JSON.parse(schoolJson) : null;
+        setToken(tok);
+        aapi.setToken(tok);
         setUser(userData);
         setSchool(schoolData);
         if (schoolData) setBrandColors(schoolData.brand_primary, schoolData.brand_secondary);
@@ -74,12 +52,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setIsLoading(false);
   };
 
-  const saveAuth = async (tok: string, u: User, s: School) => {
-    await AsyncStorage.multiSet([
-      ['auth_token', tok],
-      ['auth_user', JSON.stringify(u)],
-      ['auth_school', JSON.stringify(s)],
-    ]);
+  const saveAuth = (tok: string, u: User, s: School) => {
+    MMKVStorage.setString('auth_token', tok);
+    MMKVStorage.setObject('auth_user', u);
+    MMKVStorage.setObject('auth_school', s);
     setToken(tok);
     aapi.setToken(tok);
     setUser(u);
@@ -89,12 +65,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   const login = async (email: string, password: string) => {
     const result = await aapi.apiCall(Action.AUTH_LOGIN, { email, password });
-    await saveAuth(result.data.access_token, result.data.user, result.data.school);
+    saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
-  const register = async (form: RegisterData) => {
+  const register = async (form: AuthRegisterRequest) => {
     const result = await aapi.apiCall(Action.AUTH_REGISTER, form);
-    await saveAuth(result.data.access_token, result.data.user, result.data.school);
+    saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
   const googleLogin = async (sessionId: string, role?: string, schoolId?: string) => {
@@ -103,11 +79,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       role,
       school_id: schoolId,
     });
-    await saveAuth(result.data.access_token, result.data.user, result.data.school);
+    saveAuth(result.data.access_token, result.data.user, result.data.school);
   };
 
-  const logout = async () => {
-    await AsyncStorage.multiRemove(['auth_token', 'auth_user', 'auth_school']);
+  const logout = () => {
+    MMKVStorage.remove('auth_token');
+    MMKVStorage.remove('auth_user');
+    MMKVStorage.remove('auth_school');
     setToken(null); setUser(null); setSchool(null);
     aapi.setToken(null);
   };

@@ -2,7 +2,7 @@
  * PageCache — in-memory TTL cache for page fetch responses.
  *
  * Mirrors the PageCacheMap concept from sm-karza-ui, adapted for EduBridge
- * (no WatermelonDB / AsyncStorage persistence layer).
+ * (no WatermelonDB / MMKV persistence layer).
  *
  * TTL tiers:
  *   softTtl  — age at which data is considered stale; show stale + background refetch

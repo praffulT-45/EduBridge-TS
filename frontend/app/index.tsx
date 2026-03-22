@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { View, ActivityIndicator, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from '../contexts/AuthContext';
+import MMKVStorage from '../utils/MMKVStorage';
 import { useTheme } from '../contexts/ThemeContext';
 
 export default function Index() {
@@ -21,9 +21,8 @@ export default function Index() {
         const sessionId = hash.split('session_id=')[1]?.split('&')[0];
         if (sessionId) {
           window.history.replaceState(null, '', window.location.pathname);
-          AsyncStorage.setItem('pending_google_session', sessionId).then(() => {
-            router.replace('/(auth)/google-callback' as any);
-          });
+          MMKVStorage.setString('pending_google_session', sessionId);
+          router.replace('/(auth)/google-callback' as any);
           return;
         }
       }
