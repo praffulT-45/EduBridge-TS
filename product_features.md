@@ -12,7 +12,8 @@
 - Google Sign-In (web OAuth flow)
 - Quick demo logins (pre-seeded credentials)
 - Load Demo Data (seed / reset)
-- JWT-based session with AsyncStorage persistence
+- JWT-based session with MMKV persistence (synchronous, high-performance)
+- Redux-managed auth state with auto-hydration on app launch
 
 ---
 
@@ -77,6 +78,7 @@
 - **Report generator** — LLM-powered narrative academic reports (weekly, monthly, on-demand) with structured data
 - **Nudge engine** — automated contextual notifications (overdue goals, attendance alerts, encouragement)
 - **Scheduled jobs** — daily nudge scans, weekly report generation, bi-daily feed refresh
+- **Tier-gated access** — mentor chat, AI feed generation, and report features are gated by the school's subscription tier (Basic / AI+ / Ultimate)
 
 ---
 
@@ -90,14 +92,35 @@
 
 ---
 
-## 8. Platform & Shared
+## 8. Platform & Shared Infrastructure
 
-- **Role-based tab navigation** — each role gets its own tab layout
-- **Theming** — light / dark mode (persisted), school-driven brand colors, local brand presets
+### API Architecture
+- **Three-endpoint consolidation** — all client-server communication flows through `/api/page/fetch`, `/api/action/view`, `/api/user/state`
+- **Shared TypeScript models** (`@edubridge/aapi-models`) consumed by both frontend and backend via path aliases
+- **Type-safe action dispatch** — `ActionType` enum with `ActionMap` mapping each action to typed request/response contracts
+- **ResponseWrapper envelope** — all responses wrapped with session, metadata, and structured error handling
+- **TTL-based page caching** — `softTtl`, `hardTtl`, `backTtl` for intelligent client-side cache invalidation
+
+### State Management
+- **Redux Toolkit store** with typed hooks (`useAppDispatch`, `useAppSelector`)
+- **Auth slice** — session hydration from MMKV, login/register/googleLogin/fetchUserState thunks, MMKV persistence sync
+- **UI slice** — theme mode, brand colors, toast system, global/page loading states
+- **Session middleware** — auto-logout on 401, brand color sync on auth, auto-refresh user state post-login
+- **AuthContext facade** — backward-compatible Context API layer over Redux for existing consumers
+
+### Multi-Tenancy & RBAC
+- **Role-based navigation** — each role gets its own tab layout and screen set
+- **Tenant-scoped data** — all database queries scoped by school
+- **Subscription tiers** — Basic, AI+, Ultimate with feature gating via `TIER_FEATURES` config
+- **UserRole / TenantType / TenantTier** — shared enums consumed across frontend and backend
+
+### Frontend Platform
+- **Theming** — light / dark / system mode (persisted in MMKV), school-driven brand colors with contrast calculation
+- **MMKV storage** — synchronous, high-performance key-value persistence replacing AsyncStorage
+- **Lucide icons** — v1 icon library (1.0.0-rc.1)
 - **Pull-to-refresh** on all main dashboards
-- **Multi-tenancy** — all queries scoped by school
 - **Reusable UI components** — StatCard, GoalCard, AnnouncementCard, ProgressBar
-- **Dual API layer** — legacy REST (`utils/api.ts`) + consolidated page/action pattern (`utils/AAPI.ts`) with synced auth tokens
+- **ESLint 9** flat config with TypeScript and React rules
 
 ---
 

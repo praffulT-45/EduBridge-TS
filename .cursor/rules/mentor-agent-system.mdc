@@ -28,18 +28,20 @@ Implemented: **March 22, 2026**
 
 - **Scheduler** (`backend/src/scheduler.ts`): `setInterval`-based. Daily nudges, weekly reports, bi-daily feed refresh.
 
+- **Tier-gated**: Mentor chat, reports, nudges, and AI feed generation require the school's subscription tier to include those features. The backend uses `requireTierFeature(school, 'mentorChat')` etc. in `resolveAction()`.
+
 ## Conventions
 
 1. **All new routes** use the consolidated API pattern:
    - Reads: add a `case` in `resolvePageData()` in `routes/pageFetch.ts`
    - Mutations: add a `case` in `resolveAction()` in `routes/actionView.ts`
-   - Constants: add to `PageURI` / `Action` in `frontend/utils/AAPI.ts`
+   - Constants: add to `PageURI` in `frontend/utils/AAPI.ts`, action type to `ActionType` in `libs/aapi-models/actions.ts`
 
-2. **Collections** use `col('name')` from `db.ts` (no Mongoose models). New collections must be added to the drop lists in both `data/seed` and `data/reset` actions, and the legacy `/seed` and `/reset` routes in `server.ts`.
+2. **Collections** use `col('name')` from `db.ts` (no Mongoose models). New collections must be added to the drop lists in both `data/seed` and `data/reset` actions.
 
 3. **ID convention**: `prefix_${shortId()}` — e.g., `sess_`, `msg_`, `report_`, `nudge_`, `feed_`.
 
-4. **Frontend screens** use `usePageFetch(PageURI.X)` for data loading and `useApiCall()` for mutations. Auth token is synced via `aapi.setToken()` in `AuthContext`.
+4. **Frontend screens** use `usePageFetch(PageURI.X)` for data loading and `useActionHandler()` for mutations. Auth token is synced via `aapi.setToken()` in `AuthContext`.
 
 5. **LLM calls** always go through `getProvider()` — never import a specific provider directly in domain code.
 

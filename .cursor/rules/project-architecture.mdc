@@ -1,0 +1,79 @@
+---
+description: EduBridge-TS project architecture, API patterns, shared models, and conventions. Core reference for all backend and frontend work.
+alwaysApply: true
+---
+
+# EduBridge-TS — Project Architecture
+
+Last updated: **March 22, 2026**
+
+## Stack
+
+- **Backend**: Express.js (TypeScript), MongoDB (driver-only, no Mongoose), JWT auth, `bcryptjs`
+- **Frontend**: Expo SDK 54, React Native, `expo-router` (file-based routing), `react-native-mmkv` for persistence, Lucide icons
+- **Shared**: `libs/aapi-models/` — TypeScript package (`@edubridge/aapi-models`) consumed by both via `tsconfig.json` path aliases
+
+## Three-Endpoint API Pattern
+
+All client-server communication uses exactly three POST endpoints:
+
+| Endpoint | Purpose | Route file |
+|---|---|---|
+| `/api/page/fetch` | Read data for a screen (by `pageUri`) | `backend/src/routes/pageFetch.ts` |
+| `/api/action/view` | Mutations (by `actionRequestContext.type`) | `backend/src/routes/actionView.ts` |
+| `/api/user/state` | Session validation + user profile + badges | `backend/src/routes/userState.ts` |
+
+All responses are wrapped in `ResponseWrapper<T>` with `RESPONSE`, `SESSION`, `STATUS_CODE`, `ERROR_MESSAGE`.
+
+## Shared Models (`libs/aapi-models/`)
+
+- `index.ts` — `ResponseWrapper`, `PageRequest/Response`, `ActionPageRequest/Response`, `UserStateRequest/Response`, `UserProfile`, `SchoolProfile`, `SessionResponse`
+- `actions.ts` — `ActionType` enum, typed `ActionMap` (request/response per action), `ActionRequestOf<A>`, `ActionResponseOf<A>`
+- `tenant.ts` — `UserRole`, `TenantType`, `TenantTier`, `TIER_FEATURES`, `TenantSubscription`
+
+Both `frontend/tsconfig.json` and `backend/tsconfig.json` resolve `@edubridge/aapi-models` to `../libs/aapi-models/index.ts`.
+
+## Adding a New Page
+
+1. Add a `case` to `resolvePageData()` in `pageFetch.ts`
+2. Add the URI string to `PageURI` in `frontend/utils/AAPI.ts`
+3. Use `usePageFetch<T>(PageURI.MY_PAGE)` in the screen component
+
+## Adding a New Action
+
+1. Define request/response interfaces in `libs/aapi-models/actions.ts`
+2. Add the action string to the `ActionType` const and map it in `ActionMap`
+3. Add a `case` to `resolveAction()` in `actionView.ts`
+4. Frontend calls: `await execute(ActionType.MY_ACTION, { ...data })`  — fully type-safe
+
+## Roles & Tenancy
+
+- **Roles**: Use `UserRole` / `UserRoleValue` from `@edubridge/aapi-models` (never inline `'student' | 'parent'...`)
+- **Backend guard**: `requireRole(user, UserRole.STUDENT, UserRole.TEACHER)`
+- **Tenant type**: Currently only `TenantType.SCHOOL`
+- **Tiers**: `basic`, `ai_plus`, `ultimate` — feature flags in `TIER_FEATURES`
+- **Backend tier guard**: `requireTierFeature(school, 'mentorChat')`
+- **School doc** stores `tenantType` and `subscription: { tier, startsAt, expiresAt, autoRenew }`
+- `/user/state` returns `meta.tierFeatures` so frontend knows available features
+
+## Frontend Conventions
+
+- **AAPI client** (`frontend/utils/AAPI.ts`): singleton `aapi`, methods `fetchPage`, `apiCall`, `getUserState`
+- **Hooks**: `usePageFetch` (TTL cache), `useActionHandler` (type-safe execute + retry), `useUserState`
+- **Cache**: `PageCache.ts` — in-memory TTL with `softTtl`/`hardTtl`, `RefreshType` enum for pull-to-refresh
+- **Storage**: `MMKVStorage` (synchronous) for auth token, user, school, theme
+- **Auth**: `AuthContext` — `User`/`School` are type aliases of `UserProfile`/`SchoolProfile`
+
+## Backend Conventions
+
+- `col('name')` for MongoDB collections (no Mongoose)
+- `shortId()` for IDs: `prefix_${shortId()}` (e.g. `grade_`, `att_`, `goal_`)
+- `AppError(statusCode, message)` for domain errors
+- `clean(doc)` strips `_id`, `cleanList(docs)` strips `_id` + `password_hash`
+- Seed data in `seedDemoData()` inside `actionView.ts`, school is "Riverside Academy"
+
+## Key Chat References
+
+- [MMKV storage migration](9ab9ef6b-6354-4f77-9925-7d6c5887ee16) — replaced AsyncStorage with react-native-mmkv
+- [Navigation, roadmap, RTK, yarn](44644f09-2ed4-44a8-8af7-edadc7d248d9) — product roadmap, navigation patterns, RTK Query (later removed), yarn fixes
+- [Mentor, API consolidation, shared models](37ce8126-edca-4674-8c12-9f87a9d52651) — mentor agent system, 3-endpoint consolidation, hooks, AAPI model alignment, shared libs, action types, tenant/tier models
