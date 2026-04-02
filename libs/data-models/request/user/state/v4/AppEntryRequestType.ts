@@ -1,0 +1,5 @@
+export enum AppEntryRequestType {
+  DEEPLINK = 'DEEPLINK',
+  NORMAL = 'NORMAL',
+  PUSH_NOTIFICATION = 'PUSH_NOTIFICATION',
+}
