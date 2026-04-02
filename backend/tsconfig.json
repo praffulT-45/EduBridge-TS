@@ -7,7 +7,9 @@
     "rootDir": "..",
     "baseUrl": ".",
     "paths": {
-      "@edubridge/aapi-models": ["../libs/aapi-models/index.ts"]
+      "@edubridge/aapi-models": ["../libs/aapi-models/index.ts"],
+      "@edubridge/data-models": ["../libs/data-models/index.ts"],
+      "@edubridge/data-models/*": ["../libs/data-models/*"]
     },
     "strict": false,
     "esModuleInterop": true,
@@ -18,6 +20,6 @@
     "declarationMap": true,
     "sourceMap": true
   },
-  "include": ["src/**/*", "../libs/aapi-models/**/*"],
+  "include": ["src/**/*", "../libs/aapi-models/**/*", "../libs/data-models/**/*"],
   "exclude": ["node_modules", "dist"]
 }

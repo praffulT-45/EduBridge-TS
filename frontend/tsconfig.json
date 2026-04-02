@@ -4,7 +4,9 @@
     // --- Path aliases ---
     "paths": {
       "@/*": ["./*"],
-      "@edubridge/aapi-models": ["../libs/aapi-models/index.ts"]
+      "@edubridge/aapi-models": ["../libs/aapi-models/index.ts"],
+      "@edubridge/data-models": ["../libs/data-models/index.ts"],
+      "@edubridge/data-models/*": ["../libs/data-models/*"]
     },
 
     // --- Strictness ---
@@ -39,7 +41,8 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "../libs/aapi-models/**/*.ts"
+    "../libs/aapi-models/**/*.ts",
+    "../libs/data-models/**/*.ts"
   ],
   "exclude": [
     "node_modules",
